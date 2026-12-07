@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-07
+
+### Added
+
+- **Spend view** (`花费`) beside Chat and Trajectory: one row per model call with
+  time, round·step, provider/model, cache-hit, cache-miss, output tokens, and
+  the request's cost.
+- **Hover card lists rounds**: each question-and-answer round shows its prompt
+  (truncated, full text on hover), its request count, and its cost. The Host
+  projection records the human prompt per turn.
+
 ## [1.3.0] - 2026-12-07
 
 ### Added

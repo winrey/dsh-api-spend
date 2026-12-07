@@ -21,6 +21,10 @@ provider-reported token usage of the durable session log.
   action strip.
 - **Right-sidebar panel** — the same total, curve, breakdown, and prices in the
   sidebar (`+` guide → *API spend*).
+- **Spend view** — a *Spend* tab beside Chat and Trajectory, one row per model
+  call: time, round·step, provider/model, tokens, and price.
+- **Hover card rounds** — the hover card lists each question-and-answer round
+  with its prompt, request count, and cost.
 
 ## Install
 
@@ -93,6 +97,9 @@ session log stays the only source of truth.
 - **Prices are not synced.** They are the 2026-12-07 list; edit them when
   DeepSeek changes them.
 - **Per-browser settings.** Another browser profile starts from the defaults.
+- **Prices live in the Spend view, not in Trajectory.** The Trajectory tab
+  exposes only an image slot, so a per-record price is contributed as the
+  separate *Spend* view instead of an extra Trajectory column.
 
 ## Development
 
@@ -124,6 +131,9 @@ DeepSeek Harness 网页客户端的 API 花销插件：按服务端上报的 tok
 - **明细弹窗**：点击胶囊，查看按模型的缓存命中 / 未命中 / 输出明细，并编辑价目；
   弹窗里可以把面板放到右侧边栏。
 - **每条回复的估算**：助手消息操作栏里显示 `≈¥0.0050`。
+- **花费视图**：Chat / Trajectory 旁边的「花费」页签，每次模型调用一行——时间、轮·步、
+  供应商/模型、token、金额。
+- **悬停卡片列出每一轮**：每轮的问题（悬停看全文）、请求数、该轮花费。
 - **右侧面板**：右侧边栏的 `+` →「API 花销」，显示同样的总额、曲线、明细和价目。
 
 安装：Plugins → Add plugin 选择本目录，然后刷新页面。

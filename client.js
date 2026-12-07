@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.3.0'
+    const VERSION = '1.4.0'
     const STORAGE_KEY = 'dsh.api-spend.settings.v2'
     const LEGACY_KEY = 'dsh.api-spend.settings.v1'
 
@@ -93,6 +93,13 @@ window.__ModuleLoader__.load({
         guideTitle: 'API spend',
         guideDescription: 'Estimated cost of this session, by step over time.',
         messageCostHint: 'Estimated API cost of this message',
+        viewTitle: 'Spend',
+        colTime: 'Time',
+        colRound: 'Round',
+        colModel: 'Model',
+        colCost: 'Cost',
+        ledgerEmpty: 'No model calls yet',
+        ledgerTruncated: 'Showing the latest 500 requests',
         note: 'Estimate: provider-reported tokens × your price table, peak and off-peak by request time. The Platform bill is authoritative.',
         unavailable: 'The session projection is unavailable in this panel.',
       },
@@ -127,6 +134,13 @@ window.__ModuleLoader__.load({
         guideTitle: 'API 花销',
         guideDescription: '本会话的花费估算，按步或按时间累计。',
         messageCostHint: '这条回复的 API 花费估算',
+        viewTitle: '花费',
+        colTime: '时间',
+        colRound: '轮·步',
+        colModel: '模型',
+        colCost: '金额',
+        ledgerEmpty: '还没有模型调用',
+        ledgerTruncated: '只显示最近 500 次请求',
         note: '估算方式：服务端上报的 token 数 × 你设置的价目，按请求时间区分峰谷。最终以平台账单为准。',
         unavailable: '此面板读不到会话投影。',
       },
@@ -178,6 +192,17 @@ window.__ModuleLoader__.load({
 .dsh-api-spend-text{box-sizing:border-box;min-width:0;flex:1;height:24px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:12px}
 .dsh-api-spend-text:focus{outline:none;border-color:var(--dsw-alias-border-selected,#4d6bfe)}
 .dsh-api-spend-models{display:flex;flex-direction:column;gap:8px;margin-top:20px;padding-top:16px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb)}
+.dsh-api-spend-turns{margin-top:8px;padding-top:8px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb);display:flex;flex-direction:column;gap:3px;max-height:132px;overflow:auto}
+.dsh-api-spend-turn{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;font-size:11px;line-height:16px}
+.dsh-api-spend-turnmeta{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary,#4b5563)}
+.dsh-api-spend-turnprompt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#6b7280)}
+.dsh-api-spend-ledger{display:flex;flex-direction:column;gap:2px;height:100%;box-sizing:border-box;padding:12px 16px;overflow:auto;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4b5563);--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2)}
+.dsh-api-spend-ledgerhead{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}
+.dsh-api-spend-ledgerhead .dsh-api-spend-title{flex:1;min-width:0}
+.dsh-api-spend-ledgerrow{display:grid;grid-template-columns:64px 60px minmax(120px,1fr) 72px 72px 64px 76px;gap:12px;align-items:baseline;padding:3px 0;border-bottom:.5px solid var(--dsw-alias-border-l2,#e5e7eb)}
+.dsh-api-spend-ledgerheadrow{border-bottom:.5px solid var(--dsw-alias-border-l3,#d1d5db);color:var(--dsw-alias-label-tertiary,#6b7280);font-size:11px;position:sticky;top:0;background:var(--dsw-alias-bg-layer-1,#fff)}
+.dsh-api-spend-ledgerrow .dsh-api-spend-modelname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh-api-spend-ledgertime,.dsh-api-spend-ledgerround{font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#6b7280);white-space:nowrap}
 .dsh-api-spend-panel{display:flex;flex-direction:column;gap:12px;padding:12px;height:100%;box-sizing:border-box;overflow:auto;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4b5563)}
 `
 
@@ -377,15 +402,40 @@ window.__ModuleLoader__.load({
         if (cost !== null) total += cost
         steps.push({
           turn: step.turn ?? 0,
+          step: step.step ?? 0,
           time: step.time ?? 0,
           start: step.start,
           end: step.end,
+          provider: step.provider ?? 'unknown',
+          model: step.model,
+          hit,
+          miss,
+          out,
           cost: cost ?? 0,
         })
+      }
+      const turns = []
+      for (const step of steps) {
+        let row = turns[turns.length - 1]
+        if (row === undefined || row.turn !== step.turn) {
+          row = { turn: step.turn, cost: 0, calls: 0, prompt: '', prompts: 0 }
+          turns.push(row)
+        }
+        row.cost += step.cost
+        row.calls += 1
+      }
+      const prompts = view !== null && typeof view === 'object' && view.prompts !== null && typeof view.prompts === 'object'
+        ? view.prompts
+        : {}
+      for (const row of turns) {
+        const prompt = prompts[row.turn]
+        row.prompt = prompt !== null && typeof prompt === 'object' && typeof prompt.text === 'string' ? prompt.text : ''
+        row.prompts = prompt !== null && typeof prompt === 'object' ? prompt.count ?? 1 : 1
       }
       return {
         total,
         steps,
+        turns,
         models: [...rows.values()].sort((left, right) => right.cost - left.cost),
         unpriced: [...rows.values()].filter(row => !row.priced).map(row => row.key),
       }
@@ -740,7 +790,7 @@ window.__ModuleLoader__.load({
       const closeTimer = useRef(null)
 
       const plan = view === undefined || view === null
-        ? { total: 0, steps: [], models: [], unpriced: [] }
+        ? { total: 0, steps: [], turns: [], models: [], unpriced: [] }
         : priceView(view, current)
 
       if (view === undefined || view === null || plan.steps.length === 0) return null
@@ -821,6 +871,19 @@ window.__ModuleLoader__.load({
           currency: current.currency,
           labels: { caption: t('chartCaption'), empty: t('chartEmpty') },
         }),
+        plan.turns.length > 0
+          ? h('div', { className: 'dsh-api-spend-turns' },
+            ...plan.turns.map(row => h('div', { className: 'dsh-api-spend-turn', key: row.turn },
+              h('span', { className: 'dsh-api-spend-turnmeta' },
+                `#${row.turn}`,
+                row.prompts > 1 ? ` +${row.prompts - 1}` : '',
+                ' · ',
+                exactMoney(row.cost, current.currency),
+              ),
+              h('span', { className: 'dsh-api-spend-turnprompt', title: row.prompt }, row.prompt || '—'),
+            )),
+          )
+          : null,
         ),
         ),
         h('dialog', {
@@ -932,6 +995,55 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Per-request ledger view (the Spend tab). */
+    function SpendView(props) {
+      const current = useSettings()
+      const t = translator(props.t)
+      if (typeof props.useProjection !== 'function') {
+        return h('div', { className: 'dsh-api-spend-ledger' }, h('p', null, t('unavailable')))
+      }
+      const view = props.useProjection('apiSpend')
+      const plan = view === undefined || view === null
+        ? { total: 0, steps: [], turns: [], models: [], unpriced: [] }
+        : priceView(view, current)
+      if (plan.steps.length === 0) {
+        return h('div', { className: 'dsh-api-spend-ledger' }, h('p', null, t('ledgerEmpty')))
+      }
+      const rows = plan.steps.slice(-500).reverse()
+      const timeText = (ms) => {
+        const date = new Date(ms)
+        return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('zh-CN', { hour12: false })
+      }
+      return h('div', { className: 'dsh-api-spend-ledger' },
+        h('div', { className: 'dsh-api-spend-ledgerhead' },
+          h('h2', { className: 'dsh-api-spend-title' }, t('viewTitle')),
+          h('span', { className: 'dsh-api-spend-label' }, `${view.requests ?? plan.steps.length} ${t('requests')}`),
+          h('span', { className: 'dsh-api-spend-total' }, exactMoney(plan.total, current.currency)),
+        ),
+        h('div', { className: 'dsh-api-spend-ledgerrow dsh-api-spend-ledgerheadrow' },
+          h('span', null, t('colTime')),
+          h('span', null, t('colRound')),
+          h('span', null, t('colModel')),
+          h('span', { className: 'dsh-api-spend-num' }, t('cacheHit')),
+          h('span', { className: 'dsh-api-spend-num' }, t('cacheMiss')),
+          h('span', { className: 'dsh-api-spend-num' }, t('output')),
+          h('span', { className: 'dsh-api-spend-num' }, t('colCost')),
+        ),
+        ...rows.map((step, index) => h('div', { className: 'dsh-api-spend-ledgerrow', key: index },
+          h('span', { className: 'dsh-api-spend-ledgertime' }, timeText(step.time)),
+          h('span', { className: 'dsh-api-spend-ledgerround' }, `#${step.turn}.${step.step}`),
+          h('span', { className: 'dsh-api-spend-modelname' }, `${step.provider}/${step.model}`),
+          h('span', { className: 'dsh-api-spend-num' }, tokensText(step.hit)),
+          h('span', { className: 'dsh-api-spend-num' }, tokensText(step.miss)),
+          h('span', { className: 'dsh-api-spend-num' }, tokensText(step.out)),
+          h('span', { className: 'dsh-api-spend-num' }, exactMoney(step.cost, current.currency)),
+        )),
+        plan.steps.length > 500
+          ? h('p', { className: 'dsh-api-spend-version' }, t('ledgerTruncated'))
+          : null,
+      )
+    }
+
     /** Per-message estimate inside the message action strip. */
     function MessageCost(props) {
       const current = useSettings()
@@ -991,6 +1103,14 @@ window.__ModuleLoader__.load({
           order: 40,
           locale: NS,
         }, MessageCost)), 'api-spend: message cost')
+
+        ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
+          name: 'conversation.view',
+          id: 'api-spend',
+          order: 12,
+          locale: NS,
+          label: () => t('viewTitle'),
+        }, SpendView)), 'api-spend: spend view')
 
         ctx.effect(() => ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
           name: 'settings.models.footer',

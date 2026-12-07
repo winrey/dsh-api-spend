@@ -88,9 +88,23 @@ function stepOf(event) {
   return { turn: tokens(data.turn), step: tokens(data.step) }
 }
 
+/** The prompt text of one human message, collapsed and bounded. */
+function promptTextOf(event) {
+  const data = event.data
+  if (data === null || typeof data !== 'object' || !Array.isArray(data.content)) return ''
+  const parts = []
+  for (const block of data.content) {
+    if (block !== null && typeof block === 'object' && block.type === 'text' && typeof block.text === 'string') {
+      parts.push(block.text)
+    }
+  }
+  const text = parts.join(' ').replace(/\s+/g, ' ').trim()
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text
+}
+
 /** The projection's initial state. */
 function init() {
-  return { route: null, steps: [], last: null, open: null }
+  return { route: null, steps: [], last: null, open: null, turn: null, prompts: {} }
 }
 
 /** Normalize one persisted step, dropping anything malformed. */
@@ -147,7 +161,22 @@ function parseState(raw) {
         model: raw.route.model,
       }
     : null
-  return { route, steps, last, open }
+  const prompts = {}
+  if (raw.prompts !== null && typeof raw.prompts === 'object') {
+    for (const [key, value] of Object.entries(raw.prompts)) {
+      if (value === null || typeof value !== 'object') continue
+      if (typeof value.text !== 'string' || value.text === '') continue
+      prompts[key] = { text: value.text, count: tokens(value.count) || 1 }
+    }
+  }
+  return {
+    route,
+    steps,
+    last,
+    open,
+    turn: raw.turn === null || raw.turn === undefined ? null : tokens(raw.turn),
+    prompts,
+  }
 }
 
 /** The schema-like face the registry needs for checkpointed state. */
@@ -167,7 +196,7 @@ const views = new WeakMap()
 function viewOf(state) {
   const cached = views.get(state)
   if (cached !== undefined) return cached
-  const view = { requests: state.steps.length, steps: state.steps }
+  const view = { requests: state.steps.length, steps: state.steps, prompts: state.prompts }
   views.set(state, view)
   return view
 }
@@ -175,10 +204,27 @@ function viewOf(state) {
 /** The session projection unit. */
 const definition = {
   key: 'apiSpend',
-  stateVersion: 4,
+  stateVersion: 5,
   stateSchema,
   init,
   apply(state, event) {
+    if (event.type === 'turn/start') {
+      const turn = tokens(event.data !== null && typeof event.data === 'object' ? event.data.turn : undefined)
+      return state.turn === turn ? state : { ...state, turn }
+    }
+    if (event.type === 'user/message') {
+      const data = event.data
+      const source = data !== null && typeof data === 'object' ? data.source : undefined
+      if (source === null || typeof source !== 'object' || source.kind !== 'user') return state
+      const text = promptTextOf(event)
+      if (text === '') return state
+      const turn = state.turn === null ? 0 : state.turn
+      const previous = state.prompts[turn]
+      const next = previous === undefined
+        ? { text, count: 1 }
+        : { text: previous.text, count: previous.count + 1 }
+      return { ...state, prompts: { ...state.prompts, [turn]: next } }
+    }
     if (event.type === 'step/start') {
       const step = stepOf(event)
       if (step === undefined) return state
