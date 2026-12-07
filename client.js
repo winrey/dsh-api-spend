@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.5.0'
+    const VERSION = '1.6.0'
     const STORAGE_KEY = 'dsh.api-spend.settings.v2'
     const LEGACY_KEY = 'dsh.api-spend.settings.v1'
 
@@ -337,6 +337,16 @@ window.__ModuleLoader__.load({
       return `${symbol}${value.toFixed(2)}`
     }
 
+    /** Compact duration: 850ms, 12.3s, 2m42s. */
+    function durationText(ms) {
+      if (!(ms > 0)) return '0s'
+      if (ms < 1000) return `${Math.round(ms)}ms`
+      const seconds = ms / 1000
+      if (seconds < 60) return `${seconds.toFixed(1)}s`
+      const whole = Math.round(seconds)
+      return `${Math.floor(whole / 60)}m${String(whole % 60).padStart(2, '0')}s`
+    }
+
     /** Grouped token count. */
     function tokensText(value) {
       return typeof value === 'number' && Number.isFinite(value)
@@ -428,14 +438,20 @@ window.__ModuleLoader__.load({
         })
       }
       const turns = []
+      let activeMs = 0
       for (const step of steps) {
+        const start = typeof step.start === 'number' && step.start > 0 ? step.start : step.time
+        const finish = typeof step.end === 'number' && step.end > start ? step.end : step.time
+        const span = Math.max(0, finish - start)
+        activeMs += span
         let row = turns[turns.length - 1]
         if (row === undefined || row.turn !== step.turn) {
-          row = { turn: step.turn, cost: 0, calls: 0, prompt: '', prompts: 0 }
+          row = { turn: step.turn, cost: 0, calls: 0, prompt: '', prompts: 0, ms: 0 }
           turns.push(row)
         }
         row.cost += step.cost
         row.calls += 1
+        row.ms += span
       }
       const prompts = view !== null && typeof view === 'object' && view.prompts !== null && typeof view.prompts === 'object'
         ? view.prompts
@@ -449,6 +465,7 @@ window.__ModuleLoader__.load({
         total,
         steps,
         turns,
+        activeMs,
         models: [...rows.values()].sort((left, right) => right.cost - left.cost),
         unpriced: [...rows.values()].filter(row => !row.priced).map(row => row.key),
       }
@@ -548,6 +565,7 @@ window.__ModuleLoader__.load({
             startX: coords[index][0],
             endX: width - pad,
             cost: meta !== undefined && typeof meta.cost === 'number' ? meta.cost : 0,
+            ms: meta !== undefined && typeof meta.ms === 'number' ? meta.ms : 0,
             prompt: meta !== undefined && typeof meta.prompt === 'string' ? meta.prompt : '',
             prompts: meta !== undefined && typeof meta.prompts === 'number' ? meta.prompts : 1,
           }
@@ -638,6 +656,8 @@ window.__ModuleLoader__.load({
           `#${hoverBand.turn}`,
           ' · ',
           exactMoney(hoverBand.cost, currency),
+          ' · ',
+          durationText(hoverBand.ms),
           h('span', { className: 'dsh-api-spend-label' }, ` · ${hoverBand.prompts} ${labels.requests}`),
         ),
         h('div', { className: 'dsh-api-spend-charttipprompt' }, hoverBand.prompt === '' ? '—' : hoverBand.prompt),
@@ -1094,7 +1114,8 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dsh-api-spend-ledger' },
         h('div', { className: 'dsh-api-spend-ledgerhead' },
           h('h2', { className: 'dsh-api-spend-title' }, t('viewTitle')),
-          h('span', { className: 'dsh-api-spend-label' }, `${view.requests ?? plan.steps.length} ${t('requests')}`),
+          h('span', { className: 'dsh-api-spend-label' },
+            `${view.requests ?? plan.steps.length} ${t('requests')} · ${durationText(plan.activeMs)}`),
           h('span', { className: 'dsh-api-spend-total' }, exactMoney(plan.total, current.currency)),
         ),
         h('div', { className: 'dsh-api-spend-ledgerrow dsh-api-spend-ledgerheadrow' },

@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-07
+
+### Added
+
+- The round hint also reports the round's running time (the sum of its
+  `step/start`…`step/end` spans), e.g. `#2 · ¥0.03 · 8.0s · 2 requests`.
+- The Spend view header shows the session's total running time beside the
+  request count.
+
 ## [1.5.0] - 2026-12-07
 
 ### Changed
