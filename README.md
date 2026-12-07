@@ -11,7 +11,9 @@ provider-reported token usage of the durable session log.
 - **Composer pill** — the session total next to the built-in token and context
   read-outs, e.g. `¥1.98`.
 - **Hover chart** — moving the pointer over the pill opens a cumulative cost
-  curve; switch it between *by step* and *by time*.
+  curve; switch it between *by step* and *active time*. Active time sums each
+  step's `step/start`…`step/end` span, so idle gaps while you are away do not
+  stretch the axis.
 - **Details dialog** — click the pill for the per-model breakdown (cache hit,
   cache miss, output), the price editor, and a button that opens the panel in
   the right sidebar.
@@ -107,7 +109,8 @@ DeepSeek Harness 网页客户端的 API 花销插件：按服务端上报的 tok
 会话已经花了多少钱——可以按模型、按步、按条回复看。
 
 - **输入框下方的胶囊**：会话累计花销，例如 `¥1.98`。
-- **悬停曲线**：鼠标移到胶囊上，弹出累计花费曲线，可在「按步」「按时间」之间切换。
+- **悬停曲线**：鼠标移到胶囊上，弹出累计花费曲线，可在「按步」「按运行时间」之间切换；
+  运行时间按每步 `step/start`…`step/end` 累计，你离开时的空闲时间不计入横轴。
 - **明细弹窗**：点击胶囊，查看按模型的缓存命中 / 未命中 / 输出明细，并编辑价目；
   弹窗里可以把面板放到右侧边栏。
 - **每条回复的估算**：助手消息操作栏里显示 `≈¥0.0050`。

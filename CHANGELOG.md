@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-07
+
+### Changed
+
+- The chart's time axis is now the agent's **active running time**: each step
+  spans `step/start`…`step/end`, so idle gaps while the user is away no longer
+  stretch the curve. The toggle is labelled *Active time* / 按运行时间, with a
+  tooltip explaining the span.
+- The Host projection records each step's start and end and bumps its state
+  version to 3 (older checkpoints refold).
+
+### Fixed
+
+- The hover card and the details dialog use the menu surface with its backdrop
+  blur and elevation stroke, so the page behind no longer reads through them.
+
 ## [1.1.1] - 2026-12-07
 
 ### Fixed

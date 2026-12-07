@@ -9,6 +9,10 @@
  * The fold mirrors the token meter's replacement semantics: within one
  * (turn, step) a later usage sample replaces the previous one, and an
  * `llm/retry-started` closes the slot so a retried attempt bills separately.
+ *
+ * Each entry also carries the step's `step/start`…`step/end` span, so the client
+ * can chart spend against the agent's active running time instead of wall-clock
+ * time, which would stretch over every idle gap.
  */
 
 /** A non-negative integer token count from an untrusted usage field. */
@@ -77,9 +81,16 @@ function messageIdOf(event) {
   return typeof message.id === 'string' && message.id !== '' ? message.id : undefined
 }
 
+/** Turn and step coordinates of a step-lifecycle event. */
+function stepOf(event) {
+  const data = event.data
+  if (data === null || typeof data !== 'object') return undefined
+  return { turn: tokens(data.turn), step: tokens(data.step) }
+}
+
 /** The projection's initial state. */
 function init() {
-  return { route: null, steps: [], last: null }
+  return { route: null, steps: [], last: null, open: null }
 }
 
 /** Normalize one persisted step, dropping anything malformed. */
@@ -93,7 +104,11 @@ function parseStep(raw) {
     cacheWriteTokens: raw.write,
   })
   return {
+    turn: tokens(raw.turn),
+    step: tokens(raw.step),
     time: tokens(raw.time),
+    start: tokens(raw.start),
+    end: raw.end === undefined ? undefined : tokens(raw.end),
     model: raw.model,
     tier: raw.tier === 'peak' ? 'peak' : 'offPeak',
     messageId: typeof raw.messageId === 'string' && raw.messageId !== '' ? raw.messageId : undefined,
@@ -119,10 +134,14 @@ function parseState(raw) {
     && raw.last.index < steps.length
     ? { turn: tokens(raw.last.turn), step: tokens(raw.last.step), index: raw.last.index }
     : null
+  const open = raw.open !== null && typeof raw.open === 'object'
+    ? { turn: tokens(raw.open.turn), step: tokens(raw.open.step), start: tokens(raw.open.start) }
+    : null
   return {
     route: typeof raw.route === 'string' && raw.route !== '' ? raw.route : null,
     steps,
     last,
+    open,
   }
 }
 
@@ -151,10 +170,30 @@ function viewOf(state) {
 /** The session projection unit. */
 const definition = {
   key: 'apiSpend',
-  stateVersion: 2,
+  stateVersion: 3,
   stateSchema,
   init,
   apply(state, event) {
+    if (event.type === 'step/start') {
+      const step = stepOf(event)
+      if (step === undefined) return state
+      return { ...state, open: { ...step, start: tokens(event.time) } }
+    }
+    if (event.type === 'step/end') {
+      const step = stepOf(event)
+      if (step === undefined) return state
+      let changed = false
+      const steps = state.steps.map((entry) => {
+        if (entry.turn !== step.turn || entry.step !== step.step || entry.end !== undefined) return entry
+        changed = true
+        return { ...entry, end: tokens(event.time) }
+      })
+      const open = state.open !== null && state.open.turn === step.turn && state.open.step === step.step
+        ? null
+        : state.open
+      if (!changed && open === state.open) return state
+      return { ...state, steps, open }
+    }
     if (event.type === 'request/header') {
       const header = event.data !== null && typeof event.data === 'object' ? event.data.header : undefined
       const config = header !== null && typeof header === 'object' ? header.config : undefined
@@ -182,7 +221,21 @@ const definition = {
     const previous = state.last !== null && state.last.turn === turn && state.last.step === step
       ? state.last
       : null
-    const next = { time: tokens(event.time), model, tier, messageId, ...buckets }
+    const previousEntry = previous === null ? undefined : state.steps[previous.index]
+    const start = state.open !== null && state.open.turn === turn && state.open.step === step
+      ? state.open.start
+      : previousEntry?.start ?? tokens(event.time)
+    const next = {
+      turn,
+      step,
+      time: tokens(event.time),
+      start,
+      end: previousEntry?.end,
+      model,
+      tier,
+      messageId,
+      ...buckets,
+    }
 
     if (previous !== null) {
       const current = state.steps[previous.index]
@@ -195,11 +248,11 @@ const definition = {
       }
       const steps = state.steps.slice()
       steps[previous.index] = next
-      return { route: state.route, steps, last: previous }
+      return { ...state, steps, last: previous }
     }
 
     const steps = state.steps.concat(next)
-    return { route: state.route, steps, last: { turn, step, index: steps.length - 1 } }
+    return { ...state, steps, last: { turn, step, index: steps.length - 1 } }
   },
   wire: {
     viewSchema,

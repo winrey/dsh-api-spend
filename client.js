@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.1.1'
+    const VERSION = '1.2.0'
     const STORAGE_KEY = 'dsh.api-spend.settings.v1'
 
     // DeepSeek list prices per 1M tokens, peak rates, USD and CNY.
@@ -36,7 +36,8 @@ window.__ModuleLoader__.load({
         subtitle: 'This session · estimate',
         requests: 'requests',
         chartByStep: 'By step',
-        chartByTime: 'By time',
+        chartByTime: 'Active time',
+        chartByTimeHint: 'Cumulative step start-to-end running time; idle gaps are excluded.',
         chartEmpty: 'No model calls yet',
         chartCaption: 'Cumulative estimate',
         cacheHit: 'Cache hit',
@@ -64,7 +65,8 @@ window.__ModuleLoader__.load({
         subtitle: '当前会话 · 估算',
         requests: '次请求',
         chartByStep: '按步',
-        chartByTime: '按时间',
+        chartByTime: '按运行时间',
+        chartByTimeHint: '各步 step/start 到 step/end 的累计时长，不含等待你的空闲时间。',
         chartEmpty: '还没有模型调用',
         chartCaption: '累计估算',
         cacheHit: '缓存命中',
@@ -93,7 +95,7 @@ window.__ModuleLoader__.load({
 @media (hover:hover){.dsh-api-spend-pill:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#4b5563)}}
 .dsh-api-spend-pill svg{width:14px;height:14px;flex:none;opacity:.85}
 .dsh-api-spend-amount{font-variant-numeric:tabular-nums}
-.dsh-api-spend-pop{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(340px,calc(100vw - 24px));padding:12px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));box-shadow:var(--dsw-elevation-prominent,0 8px 32px rgba(0,0,0,.18));color:var(--dsw-alias-label-secondary,#4b5563);font:inherit;font-size:12px;line-height:18px}
+.dsh-api-spend-pop{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(340px,calc(100vw - 24px));padding:12px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));backdrop-filter:var(--dsw-menu-backdrop-filter,none);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent,0 8px 32px rgba(0,0,0,.18));color:var(--dsw-alias-label-secondary,#4b5563);font:inherit;font-size:12px;line-height:18px}
 .dsh-api-spend-pop::backdrop{background:transparent}
 .dsh-api-spend-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
 .dsh-api-spend-title{margin:0;color:var(--dsw-alias-label-primary,#111);font-size:13px;font-weight:500;line-height:20px}
@@ -124,7 +126,7 @@ window.__ModuleLoader__.load({
 .dsh-api-spend-note{margin:12px 0 0;padding-top:10px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb);color:var(--dsw-alias-label-tertiary,#6b7280);font-size:11px;line-height:16px}
 .dsh-api-spend-warn{margin:8px 0 0;color:var(--dsw-alias-label-warning,#b45309);font-size:11px;line-height:16px}
 .dsh-api-spend-version{margin:6px 0 0;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:10px;line-height:14px}
-.dsh-api-spend-dialog{margin:auto;width:min(520px,calc(100vw - 24px));max-height:min(84vh,760px);overflow:auto;box-sizing:border-box;padding:16px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));color:var(--dsw-alias-label-secondary,#4b5563);box-shadow:var(--dsw-elevation-prominent,0 8px 32px rgba(0,0,0,.18));font:inherit;font-size:12px;line-height:18px}
+.dsh-api-spend-dialog{margin:auto;width:min(520px,calc(100vw - 24px));max-height:min(84vh,760px);overflow:auto;box-sizing:border-box;padding:16px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));backdrop-filter:var(--dsw-menu-backdrop-filter,none);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary,#4b5563);box-shadow:var(--dsw-elevation-prominent,0 8px 32px rgba(0,0,0,.18));font:inherit;font-size:12px;line-height:18px}
 .dsh-api-spend-dialog::backdrop{background:rgba(0,0,0,.28)}
 .dsh-api-spend-cost{display:inline-flex;align-items:center;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(24px + var(--dsh-content-font-delta,0px));white-space:nowrap}
 .dsh-api-spend-panel{display:flex;flex-direction:column;gap:12px;padding:12px;height:100%;box-sizing:border-box;overflow:auto;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4b5563)}
@@ -294,7 +296,7 @@ window.__ModuleLoader__.load({
         row.cost += cost ?? 0
         rows.set(step.model, row)
         if (cost !== null) total += cost
-        steps.push({ time: step.time ?? 0, cost: cost ?? 0 })
+        steps.push({ time: step.time ?? 0, start: step.start, end: step.end, cost: cost ?? 0 })
       }
       return {
         total,
@@ -358,13 +360,23 @@ window.__ModuleLoader__.load({
         return { index, time: step.time, total }
       })
       const max = total > 0 ? total : 1
-      const firstTime = steps[0].time
-      const lastTime = steps[steps.length - 1].time
-      const span = lastTime - firstTime
+      // The time axis counts only the agent's running time: each step spans
+      // step/start..step/end, so an idle gap between turns adds no width.
+      const activeAt = []
+      let active = 0
+      for (const step of steps) {
+        const start = typeof step.start === 'number' && step.start > 0 ? step.start : step.time
+        const settle = typeof step.time === 'number' ? step.time : start
+        activeAt.push(active + Math.max(0, settle - start))
+        const end = typeof step.end === 'number' && step.end > start ? step.end : settle
+        active += Math.max(0, end - start)
+      }
+      const activeSpan = activeAt.length > 0 ? activeAt[activeAt.length - 1] : 0
+      const indexRatio = point => (steps.length > 1 ? point.index / (steps.length - 1) : 1)
       const position = (point) => {
         const ratio = dimension === 'time'
-          ? (span > 0 ? (point.time - firstTime) / span : (steps.length > 1 ? point.index / (steps.length - 1) : 1))
-          : (steps.length > 1 ? point.index / (steps.length - 1) : 1)
+          ? (activeSpan > 0 ? activeAt[point.index] / activeSpan : indexRatio(point))
+          : indexRatio(point)
         return [
           pad + (width - pad * 2) * ratio,
           height - pad - (height - pad * 2) * (point.total / max),
@@ -593,7 +605,8 @@ window.__ModuleLoader__.load({
             type: 'button', 'aria-pressed': dimension === 'step', onClick: () => setDimension('step'),
           }, t('chartByStep')),
           h('button', {
-            type: 'button', 'aria-pressed': dimension === 'time', onClick: () => setDimension('time'),
+            type: 'button', 'aria-pressed': dimension === 'time',
+            title: t('chartByTimeHint'), onClick: () => setDimension('time'),
           }, t('chartByTime')),
         ),
         h(SpendChart, {
@@ -625,7 +638,8 @@ window.__ModuleLoader__.load({
             type: 'button', 'aria-pressed': dimension === 'step', onClick: () => setDimension('step'),
           }, t('chartByStep')),
           h('button', {
-            type: 'button', 'aria-pressed': dimension === 'time', onClick: () => setDimension('time'),
+            type: 'button', 'aria-pressed': dimension === 'time',
+            title: t('chartByTimeHint'), onClick: () => setDimension('time'),
           }, t('chartByTime')),
         ),
         h(SpendChart, {
@@ -696,7 +710,10 @@ window.__ModuleLoader__.load({
         ),
         h('div', { className: 'dsh-api-spend-toggle', role: 'group' },
           h('button', { type: 'button', 'aria-pressed': dimension === 'step', onClick: () => setDimension('step') }, t('chartByStep')),
-          h('button', { type: 'button', 'aria-pressed': dimension === 'time', onClick: () => setDimension('time') }, t('chartByTime')),
+          h('button', {
+            type: 'button', 'aria-pressed': dimension === 'time',
+            title: t('chartByTimeHint'), onClick: () => setDimension('time'),
+          }, t('chartByTime')),
         ),
         h(SpendChart, {
           steps: plan.steps,
