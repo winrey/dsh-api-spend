@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.4.1'
+    const VERSION = '1.5.0'
     const STORAGE_KEY = 'dsh.api-spend.settings.v2'
     const LEGACY_KEY = 'dsh.api-spend.settings.v1'
 
@@ -192,10 +192,10 @@ window.__ModuleLoader__.load({
 .dsh-api-spend-text{box-sizing:border-box;min-width:0;flex:1;height:24px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:12px}
 .dsh-api-spend-text:focus{outline:none;border-color:var(--dsw-alias-border-selected,#4d6bfe)}
 .dsh-api-spend-models{display:flex;flex-direction:column;gap:8px;margin-top:20px;padding-top:16px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb)}
-.dsh-api-spend-turns{margin-top:8px;padding-top:8px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb);display:flex;flex-direction:column;gap:3px;max-height:132px;overflow:auto}
-.dsh-api-spend-turn{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;font-size:11px;line-height:16px}
-.dsh-api-spend-turnmeta{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary,#4b5563)}
-.dsh-api-spend-turnprompt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#6b7280)}
+.dsh-api-spend-chartwrap{position:relative}
+.dsh-api-spend-charttip{position:absolute;bottom:calc(100% + 6px);transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:236px;padding:6px 8px;border:.5px solid var(--dsw-alias-border-l1,#d9dde3);border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));box-shadow:var(--dsw-elevation-prominent,0 4px 16px rgba(0,0,0,.12));color:var(--dsw-alias-label-secondary,#4b5563);font-size:11px;line-height:15px;pointer-events:none;z-index:2}
+.dsh-api-spend-charttiphead{color:var(--dsw-alias-label-primary,#111);font-variant-numeric:tabular-nums;white-space:nowrap;margin-bottom:2px}
+.dsh-api-spend-charttipprompt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere;color:var(--dsw-alias-label-tertiary,#6b7280)}
 .dsh-api-spend-ledger{display:flex;flex-direction:column;gap:2px;height:100%;box-sizing:border-box;padding:12px 16px;overflow:auto;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4b5563);--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2)}
 .dsh-api-spend-ledgerhead{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}
 .dsh-api-spend-ledgerhead .dsh-api-spend-title{flex:1;min-width:0}
@@ -497,11 +497,13 @@ window.__ModuleLoader__.load({
     }
 
     /** Cumulative-cost curve, by step index or by wall-clock time. */
-    function SpendChart({ steps, dimension, currency, labels }) {
+    function SpendChart({ steps, dimension, currency, labels, turns }) {
       const width = 320
       const height = 84
       const pad = 6
+      const [hover, setHover] = useState(null)
       if (steps.length === 0) return h('p', { className: 'dsh-api-spend-caption' }, labels.empty)
+
       let total = 0
       const points = steps.map((step, index) => {
         total += step.cost
@@ -516,8 +518,8 @@ window.__ModuleLoader__.load({
         const start = typeof step.start === 'number' && step.start > 0 ? step.start : step.time
         const settle = typeof step.time === 'number' ? step.time : start
         activeAt.push(active + Math.max(0, settle - start))
-        const end = typeof step.end === 'number' && step.end > start ? step.end : settle
-        active += Math.max(0, end - start)
+        const finish = typeof step.end === 'number' && step.end > start ? step.end : settle
+        active += Math.max(0, finish - start)
       }
       const activeSpan = activeAt.length > 0 ? activeAt[activeAt.length - 1] : 0
       const indexRatio = point => (steps.length > 1 ? point.index / (steps.length - 1) : 1)
@@ -531,23 +533,66 @@ window.__ModuleLoader__.load({
         ]
       }
       const coords = points.map(position)
-      // Each question-and-answer round starts at a new turn; mark those
-      // boundaries so a long round does not read as one continuous slope.
+
+      // Each question-and-answer round owns one horizontal slice of the plot;
+      // hovering that slice reads its question.
+      const info = new Map((Array.isArray(turns) ? turns : []).map(row => [row.turn, row]))
+      const bands = []
+      for (let index = 0; index < steps.length; index += 1) {
+        let band = bands[bands.length - 1]
+        if (band === undefined || band.turn !== steps[index].turn) {
+          if (band !== undefined) band.endX = coords[index][0]
+          const meta = info.get(steps[index].turn)
+          band = {
+            turn: steps[index].turn,
+            startX: coords[index][0],
+            endX: width - pad,
+            cost: meta !== undefined && typeof meta.cost === 'number' ? meta.cost : 0,
+            prompt: meta !== undefined && typeof meta.prompt === 'string' ? meta.prompt : '',
+            prompts: meta !== undefined && typeof meta.prompts === 'number' ? meta.prompts : 1,
+          }
+          bands.push(band)
+        }
+      }
+
       const dividers = []
       if (dimension === 'time') {
         for (let index = 1; index < steps.length; index += 1) {
           if (steps[index].turn !== steps[index - 1].turn) dividers.push(coords[index][0])
         }
       }
+
       const line = coords.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L ')
       const area = `M ${pad.toFixed(1)} ${(height - pad).toFixed(1)} L ${line} L ${(width - pad).toFixed(1)} ${(height - pad).toFixed(1)} Z`
       const last = coords[coords.length - 1]
-      return h(React.Fragment, null,
+      const hoverBand = hover === null ? null : hover.band
+      const pointerX = hover === null ? 0 : hover.x
+      const pointerY = (() => {
+        if (hover === null) return height - pad
+        let best = coords[0]
+        for (const coord of coords) {
+          if (Math.abs(coord[0] - pointerX) < Math.abs(best[0] - pointerX)) best = coord
+        }
+        return best[1]
+      })()
+
+      const onPointerMove = (event) => {
+        const rect = event.currentTarget.getBoundingClientRect()
+        if (rect.width <= 0) return
+        const x = Math.min(width - pad, Math.max(pad, ((event.clientX - rect.left) / rect.width) * width))
+        const band = bands.find(candidate => x >= candidate.startX && x <= candidate.endX) ?? bands[bands.length - 1]
+        const left = Math.min(Math.max(112, event.clientX - rect.left), Math.max(112, rect.width - 112))
+        setHover({ band, x, left })
+      }
+
+      return h('div', { className: 'dsh-api-spend-chartwrap' },
         h('svg', {
           className: 'dsh-api-spend-chart',
           viewBox: `0 0 ${width} ${height}`,
           role: 'img',
           'aria-label': `${labels.caption} ${exactMoney(total, currency)}`,
+          onPointerMove,
+          onPointerLeave: () => setHover(null),
         },
         h('line', {
           x1: pad, y1: height - pad, x2: width - pad, y2: height - pad,
@@ -558,15 +603,44 @@ window.__ModuleLoader__.load({
           x1: x, x2: x, y1: pad, y2: height - pad,
           stroke: 'var(--dsw-alias-border-l2, #e5e7eb)', strokeWidth: 1, opacity: 0.8,
         })),
+        hoverBand === null ? null : h('rect', {
+          x: hoverBand.startX,
+          y: pad,
+          width: Math.max(1, hoverBand.endX - hoverBand.startX),
+          height: height - pad * 2,
+          fill: 'var(--dsw-alias-brand-primary, #4d6bfe)',
+          opacity: 0.08,
+        }),
         h('path', { d: area, fill: 'var(--dsw-alias-brand-primary, #4d6bfe)', opacity: 0.12 }),
         h('path', {
           d: `M ${line}`, fill: 'none', stroke: 'var(--dsw-alias-brand-primary, #4d6bfe)',
           strokeWidth: 1.6, strokeLinejoin: 'round', strokeLinecap: 'round',
         }),
+        hover === null ? null : h('line', {
+          x1: pointerX, x2: pointerX, y1: pad, y2: height - pad,
+          stroke: 'var(--dsw-alias-label-tertiary, #6b7280)', strokeWidth: 1, strokeDasharray: '2 2',
+        }),
+        hover === null ? null : h('circle', {
+          cx: pointerX, cy: pointerY, r: 2.6,
+          fill: 'var(--dsw-alias-brand-primary, #4d6bfe)',
+          stroke: 'var(--dsw-specific-menu, #fff)', strokeWidth: 1,
+        }),
         h('circle', {
           cx: last[0], cy: last[1], r: 2.4,
           fill: 'var(--dsw-alias-brand-primary, #4d6bfe)',
         }),
+        ),
+        hoverBand === null ? null : h('div', {
+          className: 'dsh-api-spend-charttip',
+          style: { left: `${hover.left}px` },
+        },
+        h('div', { className: 'dsh-api-spend-charttiphead' },
+          `#${hoverBand.turn}`,
+          ' · ',
+          exactMoney(hoverBand.cost, currency),
+          h('span', { className: 'dsh-api-spend-label' }, ` · ${hoverBand.prompts} ${labels.requests}`),
+        ),
+        h('div', { className: 'dsh-api-spend-charttipprompt' }, hoverBand.prompt === '' ? '—' : hoverBand.prompt),
         ),
         h('div', { className: 'dsh-api-spend-caption' },
           h('span', null, labels.caption),
@@ -882,21 +956,9 @@ window.__ModuleLoader__.load({
           steps: plan.steps,
           dimension,
           currency: current.currency,
-          labels: { caption: t('chartCaption'), empty: t('chartEmpty') },
+          labels: { caption: t('chartCaption'), empty: t('chartEmpty'), requests: t('requests') },
+          turns: plan.turns,
         }),
-        plan.turns.length > 0
-          ? h('div', { className: 'dsh-api-spend-turns' },
-            ...plan.turns.map(row => h('div', { className: 'dsh-api-spend-turn', key: row.turn },
-              h('span', { className: 'dsh-api-spend-turnmeta' },
-                `#${row.turn}`,
-                row.prompts > 1 ? ` +${row.prompts - 1}` : '',
-                ' · ',
-                exactMoney(row.cost, current.currency),
-              ),
-              h('span', { className: 'dsh-api-spend-turnprompt', title: row.prompt }, row.prompt || '—'),
-            )),
-          )
-          : null,
         ),
         ),
         h('dialog', {
@@ -928,7 +990,8 @@ window.__ModuleLoader__.load({
           steps: plan.steps,
           dimension,
           currency: current.currency,
-          labels: { caption: t('chartCaption'), empty: t('chartEmpty') },
+          labels: { caption: t('chartCaption'), empty: t('chartEmpty'), requests: t('requests') },
+          turns: plan.turns,
         }),
         h('div', { className: 'dsh-api-spend-rule' }),
         h(ModelTable, { plan, labels: { cacheHit: t('cacheHit'), cacheMiss: t('cacheMiss'), output: t('output') } }),
@@ -993,7 +1056,8 @@ window.__ModuleLoader__.load({
           steps: plan.steps,
           dimension,
           currency: current.currency,
-          labels: { caption: t('chartCaption'), empty: t('chartEmpty') },
+          labels: { caption: t('chartCaption'), empty: t('chartEmpty'), requests: t('requests') },
+          turns: plan.turns,
         }),
         h('div', { className: 'dsh-api-spend-rule' }),
         h(ModelTable, { plan, labels: { cacheHit: t('cacheHit'), cacheMiss: t('cacheMiss'), output: t('output') } }),

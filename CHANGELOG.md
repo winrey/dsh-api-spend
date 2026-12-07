@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-07
+
+### Changed
+
+- The chart now answers the hover directly: moving over a round's slice dims the
+  other rounds, draws a crosshair at the pointer, and floats a hint with the
+  round number, its cost, its request count, and its question. The static round
+  list under the chart is gone.
+
 ## [1.4.1] - 2026-12-07
 
 ### Fixed
