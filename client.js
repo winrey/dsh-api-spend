@@ -15,18 +15,51 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.2.0'
-    const STORAGE_KEY = 'dsh.api-spend.settings.v1'
+    const VERSION = '1.3.0'
+    const STORAGE_KEY = 'dsh.api-spend.settings.v2'
+    const LEGACY_KEY = 'dsh.api-spend.settings.v1'
 
-    // DeepSeek list prices per 1M tokens, peak rates, USD and CNY.
-    const DEFAULT_USD = {
-      'deepseek-flash': { hit: 0.006, miss: 0.3, out: 1.2 },
-      'deepseek-v4-pro': { hit: 0.044, miss: 1.32, out: 3.96 },
+    // Published list prices per 1M tokens. DeepSeek carries its official USD and
+    // CNY tables; third-party vendors carry their official USD list prices, and
+    // the CNY column is a reference conversion meant to be edited.
+    const CNY_PER_USD = 7.2
+    const r4 = value => Math.round(value * 10000) / 10000
+
+    const DEEPSEEK_USD = {
+      'deepseek-official/deepseek-flash': { hit: 0.006, miss: 0.3, out: 1.2 },
+      'deepseek-official/deepseek-v4-pro': { hit: 0.044, miss: 1.32, out: 3.96 },
     }
-    const DEFAULT_CNY = {
-      'deepseek-flash': { hit: 0.04, miss: 2, out: 8 },
-      'deepseek-v4-pro': { hit: 0.3, miss: 9, out: 27 },
+    const DEEPSEEK_CNY = {
+      'deepseek-official/deepseek-flash': { hit: 0.04, miss: 2, out: 8 },
+      'deepseek-official/deepseek-v4-pro': { hit: 0.3, miss: 9, out: 27 },
     }
+    // Anthropic and OpenAI standard (short-context) list prices, USD.
+    const REFERENCE_USD = {
+      'anthropic/claude-sonnet-5-5': { hit: 0.1, miss: 2, out: 10 },
+      'anthropic/claude-opus-5-5': { hit: 0.2, miss: 4, out: 20 },
+      'anthropic/claude-haiku-5-5': { hit: 0.01, miss: 0.1, out: 0.5 },
+      'anthropic/claude-fable-5-2': { hit: 0.2, miss: 8, out: 40 },
+      'openai/gpt-6.2-sol': { hit: 0.1, miss: 2, out: 10 },
+      'openai/gpt-6.2-astra': { hit: 0.4, miss: 8, out: 40 },
+      'openai/gpt-6.1-sol': { hit: 0.1, miss: 2, out: 10 },
+      'openai/gpt-6-luna': { hit: 0.01, miss: 0.1, out: 0.5 },
+      'openai/gpt-5.4': { hit: 0.25, miss: 2.5, out: 15 },
+      'openai/gpt-5.2': { hit: 0.175, miss: 1.75, out: 14 },
+      'openai/gpt-5': { hit: 0.125, miss: 1.25, out: 10 },
+    }
+
+    const DEFAULT_USD = { ...DEEPSEEK_USD, ...REFERENCE_USD }
+    const DEFAULT_CNY = (() => {
+      const table = { ...DEEPSEEK_CNY }
+      for (const [key, price] of Object.entries(REFERENCE_USD)) {
+        table[key] = {
+          hit: r4(price.hit * CNY_PER_USD),
+          miss: r4(price.miss * CNY_PER_USD),
+          out: r4(price.out * CNY_PER_USD),
+        }
+      }
+      return table
+    })()
 
     const DICT = {
       en: {
@@ -37,7 +70,7 @@ window.__ModuleLoader__.load({
         requests: 'requests',
         chartByStep: 'By step',
         chartByTime: 'Active time',
-        chartByTimeHint: 'Cumulative step start-to-end running time; idle gaps are excluded.',
+        chartByTimeHint: 'Cumulative running time; vertical lines separate question-and-answer rounds, idle gaps are excluded.',
         chartEmpty: 'No model calls yet',
         chartCaption: 'Cumulative estimate',
         cacheHit: 'Cache hit',
@@ -45,6 +78,11 @@ window.__ModuleLoader__.load({
         output: 'Output',
         unpriced: 'No price for',
         settings: 'Prices',
+        pricesTitle: 'API spend prices',
+        pricesNote: 'List price per 1M tokens in the selected currency, peak hours; off-peak multiplies by the factor. Third-party defaults are reference values: USD list prices, with CNY converted at 7.2. Adjust them to your bill.',
+        addProvider: 'Provider',
+        addModel: 'Model',
+        add: 'Add',
         settingsNote: 'List price per 1M tokens, peak hours. Off-peak is multiplied by the off-peak factor.',
         currency: 'Currency',
         offPeakFactor: 'Off-peak factor',
@@ -66,7 +104,7 @@ window.__ModuleLoader__.load({
         requests: '次请求',
         chartByStep: '按步',
         chartByTime: '按运行时间',
-        chartByTimeHint: '各步 step/start 到 step/end 的累计时长，不含等待你的空闲时间。',
+        chartByTimeHint: '按有效运行时间累计；竖线分隔每一轮问答，等待你的空闲时间不计入。',
         chartEmpty: '还没有模型调用',
         chartCaption: '累计估算',
         cacheHit: '缓存命中',
@@ -74,6 +112,11 @@ window.__ModuleLoader__.load({
         output: '输出',
         unpriced: '未定价模型',
         settings: '价目',
+        pricesTitle: 'API 花销价目',
+        pricesNote: '按所选货币、每百万 tokens 的刊例价（高峰时段），空闲时段按空闲倍率折算。第三方供应商默认是参考价：美元原价，人民币按 7.2 折算，请按实际账单修改。',
+        addProvider: '供应商',
+        addModel: '模型',
+        add: '添加',
         settingsNote: '每百万 tokens 的高峰价；空闲时段按空闲倍率折算。',
         currency: '货币',
         offPeakFactor: '空闲倍率',
@@ -129,6 +172,12 @@ window.__ModuleLoader__.load({
 .dsh-api-spend-dialog{margin:auto;width:min(520px,calc(100vw - 24px));max-height:min(84vh,760px);overflow:auto;box-sizing:border-box;padding:16px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));backdrop-filter:var(--dsw-menu-backdrop-filter,none);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary,#4b5563);box-shadow:var(--dsw-elevation-prominent,0 8px 32px rgba(0,0,0,.18));font:inherit;font-size:12px;line-height:18px}
 .dsh-api-spend-dialog::backdrop{background:rgba(0,0,0,.28)}
 .dsh-api-spend-cost{display:inline-flex;align-items:center;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(24px + var(--dsh-content-font-delta,0px));white-space:nowrap}
+.dsh-api-spend-group{border:.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:var(--dsw-radius-sm,6px);padding:4px 10px}
+.dsh-api-spend-summary{cursor:pointer;color:var(--dsw-alias-label-primary,#111);font-size:12px;line-height:22px;font-family:var(--dsw-font-family-monospace,ui-monospace,SFMono-Regular,Menlo,monospace)}
+.dsh-api-spend-group .dsh-api-spend-field{padding:2px 0}
+.dsh-api-spend-text{box-sizing:border-box;min-width:0;flex:1;height:24px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:12px}
+.dsh-api-spend-text:focus{outline:none;border-color:var(--dsw-alias-border-selected,#4d6bfe)}
+.dsh-api-spend-models{display:flex;flex-direction:column;gap:8px;margin-top:20px;padding-top:16px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb)}
 .dsh-api-spend-panel{display:flex;flex-direction:column;gap:12px;padding:12px;height:100%;box-sizing:border-box;overflow:auto;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4b5563)}
 `
 
@@ -141,7 +190,7 @@ window.__ModuleLoader__.load({
 
     function freshSettings(currency = 'CNY') {
       return {
-        v: 1,
+        v: 2,
         currency,
         offPeakFactor: 0.5,
         tables: { USD: defaultTable('USD'), CNY: defaultTable('CNY') },
@@ -170,17 +219,38 @@ window.__ModuleLoader__.load({
         }
       }
       return {
-        v: 1,
+        v: 2,
         currency,
         offPeakFactor: Number.isFinite(factor) && factor >= 0 && factor <= 1 ? factor : base.offPeakFactor,
         tables,
       }
     }
 
+    /** Rename v1 model-only price keys to provider/model keys. */
+    function migrateLegacy(raw) {
+      if (raw === null || typeof raw !== 'object') return undefined
+      const tables = { USD: {}, CNY: {} }
+      for (const currency of ['USD', 'CNY']) {
+        const table = raw.tables !== null && typeof raw.tables === 'object' ? raw.tables[currency] : undefined
+        if (table === null || typeof table !== 'object') continue
+        for (const [key, price] of Object.entries(table)) {
+          tables[currency][key.includes('/') ? key : `deepseek-official/${key}`] = price
+        }
+      }
+      return { v: 2, currency: raw.currency, offPeakFactor: raw.offPeakFactor, tables }
+    }
+
     function readSettings() {
       try {
         const text = window.localStorage.getItem(STORAGE_KEY)
-        return text === null ? freshSettings() : normalizeSettings(JSON.parse(text))
+        if (text !== null) return normalizeSettings(JSON.parse(text))
+        const legacy = window.localStorage.getItem(LEGACY_KEY)
+        if (legacy !== null) {
+          const migrated = normalizeSettings(migrateLegacy(JSON.parse(legacy)))
+          persistSettings(migrated)
+          return migrated
+        }
+        return freshSettings()
       } catch {
         return freshSettings()
       }
@@ -252,8 +322,14 @@ window.__ModuleLoader__.load({
     const EMPTY_STEP = { hit: 0, miss: 0, out: 0, write: 0 }
 
     /** Cost of one model call under one price table. */
+    /** The price-table key of one step: provider/model. */
+    function priceKeyOf(step) {
+      const provider = typeof step.provider === 'string' && step.provider !== '' ? step.provider : 'unknown'
+      return `${provider}/${step.model}`
+    }
+
     function stepCost(step, table, offPeakFactor) {
-      const price = table[step.model]
+      const price = table[priceKeyOf(step)]
       if (price === undefined) return null
       const factor = step.tier === 'peak' ? 1 : offPeakFactor
       return ((step.hit ?? 0) / 1e6) * price.hit * factor
@@ -271,10 +347,13 @@ window.__ModuleLoader__.load({
       const steps = []
       let total = 0
       for (const step of Array.isArray(view?.steps) ? view.steps : []) {
+        const key = priceKeyOf(step)
         const cost = stepCost(step, table, current.offPeakFactor)
-        const row = rows.get(step.model) ?? {
+        const row = rows.get(key) ?? {
+          key,
+          provider: step.provider ?? 'unknown',
           model: step.model,
-          priced: table[step.model] !== undefined,
+          priced: table[key] !== undefined,
           cost: 0,
           hit: { tokens: 0, cost: 0 },
           miss: { tokens: 0, cost: 0 },
@@ -283,7 +362,7 @@ window.__ModuleLoader__.load({
         const hit = step.hit ?? 0
         const miss = (step.miss ?? 0) + (step.write ?? 0)
         const out = step.out ?? 0
-        const price = table[step.model]
+        const price = table[key]
         const factor = step.tier === 'peak' ? 1 : current.offPeakFactor
         row.hit.tokens += hit
         row.miss.tokens += miss
@@ -294,15 +373,21 @@ window.__ModuleLoader__.load({
           row.out.cost += (out / 1e6) * price.out * factor
         }
         row.cost += cost ?? 0
-        rows.set(step.model, row)
+        rows.set(key, row)
         if (cost !== null) total += cost
-        steps.push({ time: step.time ?? 0, start: step.start, end: step.end, cost: cost ?? 0 })
+        steps.push({
+          turn: step.turn ?? 0,
+          time: step.time ?? 0,
+          start: step.start,
+          end: step.end,
+          cost: cost ?? 0,
+        })
       }
       return {
         total,
         steps,
         models: [...rows.values()].sort((left, right) => right.cost - left.cost),
-        unpriced: [...rows.values()].filter(row => !row.priced).map(row => row.model),
+        unpriced: [...rows.values()].filter(row => !row.priced).map(row => row.key),
       }
     }
 
@@ -383,6 +468,14 @@ window.__ModuleLoader__.load({
         ]
       }
       const coords = points.map(position)
+      // Each question-and-answer round starts at a new turn; mark those
+      // boundaries so a long round does not read as one continuous slope.
+      const dividers = []
+      if (dimension === 'time') {
+        for (let index = 1; index < steps.length; index += 1) {
+          if (steps[index].turn !== steps[index - 1].turn) dividers.push(coords[index][0])
+        }
+      }
       const line = coords.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L ')
       const area = `M ${pad.toFixed(1)} ${(height - pad).toFixed(1)} L ${line} L ${(width - pad).toFixed(1)} ${(height - pad).toFixed(1)} Z`
       const last = coords[coords.length - 1]
@@ -397,6 +490,11 @@ window.__ModuleLoader__.load({
           x1: pad, y1: height - pad, x2: width - pad, y2: height - pad,
           stroke: 'var(--dsw-alias-border-l2, #e5e7eb)', strokeWidth: 1,
         }),
+        ...dividers.map((x, index) => h('line', {
+          key: `divider-${index}`,
+          x1: x, x2: x, y1: pad, y2: height - pad,
+          stroke: 'var(--dsw-alias-border-l2, #e5e7eb)', strokeWidth: 1, opacity: 0.8,
+        })),
         h('path', { d: area, fill: 'var(--dsw-alias-brand-primary, #4d6bfe)', opacity: 0.12 }),
         h('path', {
           d: `M ${line}`, fill: 'none', stroke: 'var(--dsw-alias-brand-primary, #4d6bfe)',
@@ -418,9 +516,9 @@ window.__ModuleLoader__.load({
     function ModelTable({ plan, labels }) {
       const current = useSettings()
       return h('div', { className: 'dsh-api-spend-table' },
-        ...plan.models.map(model => h('div', { className: 'dsh-api-spend-model', key: model.model },
+        ...plan.models.map(model => h('div', { className: 'dsh-api-spend-model', key: model.key },
           h('div', { className: 'dsh-api-spend-modelhead' },
-            h('span', { className: 'dsh-api-spend-modelname' }, model.model),
+            h('span', { className: 'dsh-api-spend-modelname' }, model.key),
             h('span', { className: 'dsh-api-spend-modelcost' },
               model.priced ? exactMoney(model.cost, current.currency) : '—'),
           ),
@@ -467,17 +565,54 @@ window.__ModuleLoader__.load({
     }
 
     /** Currency, off-peak factor, and per-model list prices. */
-    function PriceSettings({ labels }) {
+    /** Column head of the price grid. */
+    function PriceHead({ labels }) {
+      return h('div', { className: 'dsh-api-spend-field' },
+        h('span', { className: 'dsh-api-spend-label' }, ''),
+        h('span', { className: 'dsh-api-spend-label', style: { textAlign: 'right' } }, labels.cacheHit),
+        h('span', { className: 'dsh-api-spend-label', style: { textAlign: 'right' } }, labels.cacheMiss),
+        h('span', { className: 'dsh-api-spend-label', style: { textAlign: 'right' } }, labels.output),
+      )
+    }
+
+    /** Currency, off-peak factor, and per-model list prices grouped by provider. */
+    function PriceSettings({ labels, unpriced, allowAdd }) {
       const current = useSettings()
       const table = current.tables[current.currency]
-      const models = Object.keys(table)
+      const [draftProvider, setDraftProvider] = useState('')
+      const [draftModel, setDraftModel] = useState('')
       const setCurrency = (currency) => updateSettings(next => ({ ...next, currency }))
       const setFactor = (factor) => updateSettings(next => ({ ...next, offPeakFactor: factor }))
-      const setPrice = (model, field, value) => updateSettings(next => {
+      const addPrice = (key) => updateSettings(next => {
+        if (key === '' || key.includes('//')) return next
         const tables = { ...next.tables, [next.currency]: { ...next.tables[next.currency] } }
-        tables[next.currency][model] = { ...tables[next.currency][model], [field]: value }
+        if (tables[next.currency][key] === undefined) tables[next.currency][key] = { hit: 0, miss: 0, out: 0 }
         return { ...next, tables }
       })
+      const setPrice = (key, field, value) => updateSettings(next => {
+        const tables = { ...next.tables, [next.currency]: { ...next.tables[next.currency] } }
+        tables[next.currency][key] = { ...tables[next.currency][key], [field]: value }
+        return { ...next, tables }
+      })
+
+      const groups = []
+      for (const key of Object.keys(table)) {
+        const slash = key.indexOf('/')
+        const provider = slash === -1 ? 'unknown' : key.slice(0, slash)
+        const model = slash === -1 ? key : key.slice(slash + 1)
+        let group = groups.find(candidate => candidate.provider === provider)
+        if (group === undefined) {
+          group = { provider, rows: [] }
+          groups.push(group)
+        }
+        group.rows.push({ key, model })
+      }
+      groups.sort((left, right) => {
+        if (left.provider === 'deepseek-official') return -1
+        if (right.provider === 'deepseek-official') return 1
+        return left.provider.localeCompare(right.provider)
+      })
+
       return h('div', { className: 'dsh-api-spend-table' },
         h('div', { className: 'dsh-api-spend-actions' },
           h('div', { className: 'dsh-api-spend-toggle', role: 'group', 'aria-label': labels.currency },
@@ -495,18 +630,62 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
-        h('div', { className: 'dsh-api-spend-field' },
-          h('span', { className: 'dsh-api-spend-label' }, ''),
-          h('span', { className: 'dsh-api-spend-label', style: { textAlign: 'right' } }, labels.cacheHit),
-          h('span', { className: 'dsh-api-spend-label', style: { textAlign: 'right' } }, labels.cacheMiss),
-          h('span', { className: 'dsh-api-spend-label', style: { textAlign: 'right' } }, labels.output),
+        h(PriceHead, { labels }),
+        ...groups.map((group, index) => h('details', {
+          key: group.provider,
+          className: 'dsh-api-spend-group',
+          open: index === 0 || group.provider === 'deepseek-official',
+        },
+        h('summary', { className: 'dsh-api-spend-summary' },
+          group.provider,
+          h('span', { className: 'dsh-api-spend-label' }, ` · ${group.rows.length}`),
         ),
-        ...models.map(model => h('div', { className: 'dsh-api-spend-field', key: model },
-          h('span', { className: 'dsh-api-spend-modelname' }, model),
-          h(PriceInput, { value: table[model].hit, onChange: value => setPrice(model, 'hit', value) }),
-          h(PriceInput, { value: table[model].miss, onChange: value => setPrice(model, 'miss', value) }),
-          h(PriceInput, { value: table[model].out, onChange: value => setPrice(model, 'out', value) }),
+        ...group.rows.map(row => h('div', { className: 'dsh-api-spend-field', key: row.key },
+          h('span', { className: 'dsh-api-spend-modelname' }, row.model),
+          h(PriceInput, { value: table[row.key].hit, onChange: value => setPrice(row.key, 'hit', value) }),
+          h(PriceInput, { value: table[row.key].miss, onChange: value => setPrice(row.key, 'miss', value) }),
+          h(PriceInput, { value: table[row.key].out, onChange: value => setPrice(row.key, 'out', value) }),
         )),
+        )),
+        ...(Array.isArray(unpriced) ? unpriced : [])
+          .filter(key => table[key] === undefined)
+          .map(key => h('button', {
+            key,
+            type: 'button',
+            className: 'dsh-api-spend-button',
+            style: { justifySelf: 'start', width: 'auto' },
+            onClick: () => addPrice(key),
+          }, `+ ${key}`)),
+        allowAdd === true
+          ? h('div', { className: 'dsh-api-spend-actions' },
+            h('input', {
+              className: 'dsh-api-spend-text',
+              placeholder: labels.addProvider,
+              'aria-label': labels.addProvider,
+              value: draftProvider,
+              onChange: event => setDraftProvider(event.target.value),
+            }),
+            h('input', {
+              className: 'dsh-api-spend-text',
+              placeholder: labels.addModel,
+              'aria-label': labels.addModel,
+              value: draftModel,
+              onChange: event => setDraftModel(event.target.value),
+            }),
+            h('button', {
+              type: 'button',
+              className: 'dsh-api-spend-button',
+              onClick: () => {
+                const provider = draftProvider.trim()
+                const model = draftModel.trim()
+                if (provider === '' || model === '') return
+                addPrice(`${provider}/${model}`)
+                setDraftProvider('')
+                setDraftModel('')
+              },
+            }, labels.add),
+          )
+          : null,
         h('div', { className: 'dsh-api-spend-actions' },
           h('span', { className: 'dsh-api-spend-label' }, labels.settingsNote),
           h('button', {
@@ -522,12 +701,39 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Shared label bundle for the price editor. */
+    function priceLabels(t) {
+      return {
+        currency: t('currency'),
+        offPeakFactor: t('offPeakFactor'),
+        settingsNote: t('settingsNote'),
+        reset: t('reset'),
+        cacheHit: t('cacheHit'),
+        cacheMiss: t('cacheMiss'),
+        output: t('output'),
+        addProvider: t('addProvider'),
+        addModel: t('addModel'),
+        add: t('add'),
+      }
+    }
+
+    /** The Models settings page block: price table plus provider/model add row. */
+    function ModelsPrices(props) {
+      const t = translator(props.t)
+      return h('section', { className: 'dsh-api-spend-models' },
+        h('h3', { className: 'dsh-api-spend-title' }, t('pricesTitle')),
+        h('p', { className: 'dsh-api-spend-sub' }, t('pricesNote')),
+        h(PriceSettings, { allowAdd: true, labels: priceLabels(t) }),
+        h('p', { className: 'dsh-api-spend-version' }, `dsh-api-spend v${VERSION}`),
+      )
+    }
+
     /** The composer pill with its hover chart. */
     function SpendPill(props) {
       const current = useSettings()
       const t = translator(props.t)
       const view = typeof props.useProjection === 'function' ? props.useProjection('apiSpend') : undefined
-      const [dimension, setDimension] = useState('step')
+      const [dimension, setDimension] = useState('time')
       const dialog = useRef(null)
       const pop = useRef(null)
       const anchor = useRef(null)
@@ -655,15 +861,7 @@ window.__ModuleLoader__.load({
           : null,
         h('div', { className: 'dsh-api-spend-rule' }),
         h('h3', { className: 'dsh-api-spend-title', style: { marginBottom: 8 } }, t('settings')),
-        h(PriceSettings, { labels: {
-          currency: t('currency'),
-          offPeakFactor: t('offPeakFactor'),
-          settingsNote: t('settingsNote'),
-          reset: t('reset'),
-          cacheHit: t('cacheHit'),
-          cacheMiss: t('cacheMiss'),
-          output: t('output'),
-        } }),
+        h(PriceSettings, { unpriced: plan.unpriced, labels: priceLabels(t) }),
         h('div', { className: 'dsh-api-spend-rule' }),
         h('p', { className: 'dsh-api-spend-note' }, t('note')),
         h('div', { className: 'dsh-api-spend-actions', style: { marginTop: 10 } },
@@ -691,7 +889,7 @@ window.__ModuleLoader__.load({
     function SpendPanel(props) {
       const current = useSettings()
       const t = translator(props.t)
-      const [dimension, setDimension] = useState('step')
+      const [dimension, setDimension] = useState('time')
       if (typeof props.useProjection !== 'function') {
         return h('div', { className: 'dsh-api-spend-panel' }, h('p', null, t('unavailable')))
       }
@@ -728,15 +926,7 @@ window.__ModuleLoader__.load({
           : null,
         h('div', { className: 'dsh-api-spend-rule' }),
         h('h3', { className: 'dsh-api-spend-title', style: { marginBottom: 8 } }, t('settings')),
-        h(PriceSettings, { labels: {
-          currency: t('currency'),
-          offPeakFactor: t('offPeakFactor'),
-          settingsNote: t('settingsNote'),
-          reset: t('reset'),
-          cacheHit: t('cacheHit'),
-          cacheMiss: t('cacheMiss'),
-          output: t('output'),
-        } }),
+        h(PriceSettings, { unpriced: plan.unpriced, labels: priceLabels(t) }),
         h('p', { className: 'dsh-api-spend-note' }, t('note')),
         h('p', { className: 'dsh-api-spend-version' }, `dsh-api-spend v${VERSION}`),
       )
@@ -801,6 +991,13 @@ window.__ModuleLoader__.load({
           order: 40,
           locale: NS,
         }, MessageCost)), 'api-spend: message cost')
+
+        ctx.effect(() => ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
+          name: 'settings.models.footer',
+          id: 'api-spend',
+          order: 50,
+          locale: NS,
+        }, ModelsPrices)), 'api-spend: models page prices')
       },
     }
   },

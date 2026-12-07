@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-07
+
+### Added
+
+- **Price table keyed by provider and model** (`provider/model`), so routes with
+  the same model name but different vendors price independently.
+- **Prices on the Models settings page** (`Settings → Models`): a grouped price
+  editor with a provider/model add row. The composer dialog keeps a compact copy
+  for convenience.
+- **Published defaults for common vendors**: DeepSeek official (CNY and USD),
+  Anthropic and OpenAI (USD list prices; CNY shown as a reference conversion at
+  7.2).
+- **Turn separators on the chart**: vertical lines mark each question-and-answer
+  round, and the default view is the active-time chart.
+
+### Changed
+
+- Storage key moves to `dsh.api-spend.settings.v2`; version-1 settings migrate by
+  prefixing model keys with `deepseek-official/`.
+- Price groups collapse per provider in the editor.
+
 ## [1.2.0] - 2026-12-07
 
 ### Changed

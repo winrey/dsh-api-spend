@@ -109,6 +109,7 @@ function parseStep(raw) {
     time: tokens(raw.time),
     start: tokens(raw.start),
     end: raw.end === undefined ? undefined : tokens(raw.end),
+    provider: typeof raw.provider === 'string' && raw.provider !== '' ? raw.provider : 'unknown',
     model: raw.model,
     tier: raw.tier === 'peak' ? 'peak' : 'offPeak',
     messageId: typeof raw.messageId === 'string' && raw.messageId !== '' ? raw.messageId : undefined,
@@ -137,12 +138,16 @@ function parseState(raw) {
   const open = raw.open !== null && typeof raw.open === 'object'
     ? { turn: tokens(raw.open.turn), step: tokens(raw.open.step), start: tokens(raw.open.start) }
     : null
-  return {
-    route: typeof raw.route === 'string' && raw.route !== '' ? raw.route : null,
-    steps,
-    last,
-    open,
-  }
+  const route = raw.route !== null && typeof raw.route === 'object'
+    && typeof raw.route.model === 'string' && raw.route.model !== ''
+    ? {
+        provider: typeof raw.route.provider === 'string' && raw.route.provider !== ''
+          ? raw.route.provider
+          : 'unknown',
+        model: raw.route.model,
+      }
+    : null
+  return { route, steps, last, open }
 }
 
 /** The schema-like face the registry needs for checkpointed state. */
@@ -170,7 +175,7 @@ function viewOf(state) {
 /** The session projection unit. */
 const definition = {
   key: 'apiSpend',
-  stateVersion: 3,
+  stateVersion: 4,
   stateSchema,
   init,
   apply(state, event) {
@@ -198,8 +203,16 @@ const definition = {
       const header = event.data !== null && typeof event.data === 'object' ? event.data.header : undefined
       const config = header !== null && typeof header === 'object' ? header.config : undefined
       const model = config !== null && typeof config === 'object' ? config.model : undefined
+      const provider = config !== null && typeof config === 'object' ? config.provider : undefined
       if (typeof model !== 'string' || model === '') return state
-      return state.route === model ? state : { ...state, route: model }
+      const route = {
+        provider: typeof provider === 'string' && provider !== '' ? provider : 'unknown',
+        model,
+      }
+      const current = state.route
+      return current !== null && current.provider === route.provider && current.model === route.model
+        ? state
+        : { ...state, route }
     }
     if (event.type === 'llm/retry-started') {
       const last = state.last
@@ -214,7 +227,8 @@ const definition = {
     const data = event.data
     const turn = tokens(data.turn)
     const step = tokens(data.step)
-    const model = state.route === null ? 'unknown' : state.route
+    const provider = state.route === null ? 'unknown' : state.route.provider
+    const model = state.route === null ? 'unknown' : state.route.model
     const tier = tierOf(event.time)
     const buckets = bucketsOf(usage)
     const messageId = messageIdOf(event)
@@ -231,6 +245,7 @@ const definition = {
       time: tokens(event.time),
       start,
       end: previousEntry?.end,
+      provider,
       model,
       tier,
       messageId,

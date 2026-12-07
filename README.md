@@ -37,24 +37,34 @@ dependencies, no build step: `index.js` and `client.js` are the shipped sources.
 
 ## Prices and currency
 
-The price table starts from DeepSeek's published list prices per 1M tokens
-(2026-12-07), in both currencies:
+Prices are keyed by **provider and model** (`provider/model`), because the same
+model name can be billed differently by different vendors. Edit them in
+**Settings → Models**; the composer dialog carries a compact copy.
 
-| Model | Currency | Cache hit | Cache miss | Output |
-|---|---|---|---|---|
-| `deepseek-flash` | CNY | 0.04 | 2 | 8 |
-| `deepseek-v4-pro` | CNY | 0.30 | 9 | 27 |
-| `deepseek-flash` | USD | 0.006 | 0.30 | 1.20 |
-| `deepseek-v4-pro` | USD | 0.044 | 1.32 | 3.96 |
+The table starts from published list prices per 1M tokens, peak rates:
 
-These are **peak** rates. Every request is priced at its own tier: peak is
+| Provider | Models | Currency | Source |
+|---|---|---|---|
+| `deepseek-official` | `deepseek-flash`, `deepseek-v4-pro` | CNY and USD | DeepSeek's official price page |
+| `anthropic` | `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5`, `claude-fable-5-2` | USD | Anthropic's pricing docs |
+| `openai` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-6-luna`, `gpt-5.4`, `gpt-5.2`, `gpt-5` | USD | OpenAI's API pricing docs |
+
+Anthropic's and OpenAI's entries are **standard short-context list prices**;
+long-context, batch, fast, or Foundry/Bedrock uplifts are not modelled. Their
+CNY values are a reference conversion at 7.2 CNY/USD; DeepSeek's CNY values are
+its published CNY list.
+
+These are peak rates. Every request is priced at its own tier: peak is
 01:00–04:00 and 06:00–10:00 UTC, Monday through Friday, and everything else is
 off-peak at `offPeakFactor` (default `0.5`) of the peak rate.
 
-Edit any price, the off-peak factor, or the currency in the details dialog;
-**Restore defaults** resets the active currency. Settings are stored in the
-browser's `localStorage` under `dsh.api-spend.settings.v1`, so they are per
-browser profile and survive reloads.
+Any other provider or model — Bedrock, Vertex, Kimi, custom routes — is added in
+the Models page with **Provider** and **Model** fields; a model without a price
+keeps its tokens but contributes zero cost and is listed as unpriced. **Restore
+defaults** resets the active currency's table.
+
+Settings live in the browser's `localStorage` under
+`dsh.api-spend.settings.v2`, so they are per browser profile and survive reloads.
 
 ## How it works
 
@@ -118,10 +128,12 @@ DeepSeek Harness 网页客户端的 API 花销插件：按服务端上报的 tok
 
 安装：Plugins → Add plugin 选择本目录，然后刷新页面。
 
-价目默认按 DeepSeek 官方 2026-12-07 刊例价（人民币和美元各一套，高峰价），
-高峰时段为 UTC 周一至周五 01:00–04:00、06:00–10:00，其余时段按「空闲倍率」
-（默认 0.5）折算。价目、货币、倍率都能在弹窗里改，保存在浏览器
-`localStorage` 的 `dsh.api-spend.settings.v1` 下。
+价目按「供应商/模型」分开配置，在**设置 → 模型**里改（弹窗里也有一份精简版）。
+默认值：DeepSeek 官方（人民币、美元两套官方价）、Anthropic 与 OpenAI（官方美元
+标准价，人民币按 7.2 参考汇率折算，请按实际账单修改）。高峰时段为 UTC 周一至周五
+01:00–04:00、06:00–10:00，其余时段按「空闲倍率」（默认 0.5）折算。其他供应商
+（Bedrock、Vertex、Kimi、自定义路由等）在设置里用「供应商 + 模型」自行添加。设置保存在
+浏览器 `localStorage` 的 `dsh.api-spend.settings.v2` 下。
 
 这是**估算**：按上报 token 数乘刊例价计算，不含余额、不含单独计费的产品、
 不知道折扣，最终以平台账单为准；法定节假日未单独建模（节假日工作日按高峰价计）。
