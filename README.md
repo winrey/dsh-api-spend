@@ -1,0 +1,129 @@
+# dsh-api-spend
+
+DeepSeek API spend for the [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/en/guide/quickstart) web client. See what the current
+session has cost so far — per model, per step, and per message — priced from the
+provider-reported token usage of the durable session log.
+
+中文说明见下方 [中文](#中文)。
+
+## What it shows
+
+- **Composer pill** — the session total next to the built-in token and context
+  read-outs, e.g. `¥1.98`.
+- **Hover chart** — moving the pointer over the pill opens a cumulative cost
+  curve; switch it between *by step* and *by time*.
+- **Details dialog** — click the pill for the per-model breakdown (cache hit,
+  cache miss, output), the price editor, and a button that opens the panel in
+  the right sidebar.
+- **Per-message estimate** — every assistant reply carries `≈¥0.0050` in its
+  action strip.
+- **Right-sidebar panel** — the same total, curve, breakdown, and prices in the
+  sidebar (`+` guide → *API spend*).
+
+## Install
+
+The plugin is a local DSH bundle:
+
+1. Open **Plugins** in the web client and choose **Add plugin**, then pick this
+   directory; or install it through the `plugin_manager` tool with
+   `install_bundle` and this absolute path as the target.
+2. Reload the page. The pill appears under the composer in the next session you
+   open (and in existing ones).
+
+The bundle adds one Host row (`api-spend`) and one client module. No
+dependencies, no build step: `index.js` and `client.js` are the shipped sources.
+
+## Prices and currency
+
+The price table starts from DeepSeek's published list prices per 1M tokens
+(2026-12-07), in both currencies:
+
+| Model | Currency | Cache hit | Cache miss | Output |
+|---|---|---|---|---|
+| `deepseek-flash` | CNY | 0.04 | 2 | 8 |
+| `deepseek-v4-pro` | CNY | 0.30 | 9 | 27 |
+| `deepseek-flash` | USD | 0.006 | 0.30 | 1.20 |
+| `deepseek-v4-pro` | USD | 0.044 | 1.32 | 3.96 |
+
+These are **peak** rates. Every request is priced at its own tier: peak is
+01:00–04:00 and 06:00–10:00 UTC, Monday through Friday, and everything else is
+off-peak at `offPeakFactor` (default `0.5`) of the peak rate.
+
+Edit any price, the off-peak factor, or the currency in the details dialog;
+**Restore defaults** resets the active currency. Settings are stored in the
+browser's `localStorage` under `dsh.api-spend.settings.v1`, so they are per
+browser profile and survive reloads.
+
+## How it works
+
+The Host half registers one session projection, `apiSpend`. It folds the durable
+session log: each `assistant/message`/`assistant/attempt` settlement with
+provider usage becomes one step carrying its model (from the latest
+`request/header`), its pricing tier (from the event time), its token buckets, and
+its `messageId`. Replacement inside one `(turn, step)` and retry boundaries
+follow the token meter's semantics, so the numbers match the built-in usage
+read-out.
+
+The projection publishes **tokens only**; the client applies the price table.
+That makes a price edit instant, keeps currency switching local, and means the
+session log stays the only source of truth.
+
+## Limitations
+
+- **An estimate, not the invoice.** It prices provider-reported tokens at list
+  rates. It does not read the account balance, does not include separately
+  billed products (file parsing, speech), and cannot know discounts, coupons, or
+  the final bill. The Platform usage page is authoritative.
+- **Chinese public holidays are not modelled.** A holiday weekday is priced at
+  peak rates.
+- **Unknown models are free.** A model missing from the price table keeps its
+  tokens but contributes zero cost, and the dialog lists it as unpriced.
+- **Prices are not synced.** They are the 2026-12-07 list; edit them when
+  DeepSeek changes them.
+- **Per-browser settings.** Another browser profile starts from the defaults.
+
+## Development
+
+```
+dsh-api-spend/
+├── index.js            # Host: session projection (no imports)
+├── client.js           # Browser: pill, chart, dialog, panel, message labels
+├── cordis.patch.yml    # bundle patch: inserts the api-spend row
+├── locale/             # plugin title and description for the Plugins page
+├── icon.svg
+├── CHANGELOG.md
+└── README.md
+```
+
+`index.js` and `client.js` are plain JavaScript with no dependencies; the Host
+half uses no imports at all, and the client half requires only `react` from the
+browser module table. After editing, reload the page (the profile links this
+directory, so no reinstall is needed for source changes; restart the app if the
+Host half changes).
+
+## 中文
+
+DeepSeek Harness 网页客户端的 API 花销插件：按服务端上报的 token 用量，展示当前
+会话已经花了多少钱——可以按模型、按步、按条回复看。
+
+- **输入框下方的胶囊**：会话累计花销，例如 `¥1.98`。
+- **悬停曲线**：鼠标移到胶囊上，弹出累计花费曲线，可在「按步」「按时间」之间切换。
+- **明细弹窗**：点击胶囊，查看按模型的缓存命中 / 未命中 / 输出明细，并编辑价目；
+  弹窗里可以把面板放到右侧边栏。
+- **每条回复的估算**：助手消息操作栏里显示 `≈¥0.0050`。
+- **右侧面板**：右侧边栏的 `+` →「API 花销」，显示同样的总额、曲线、明细和价目。
+
+安装：Plugins → Add plugin 选择本目录，然后刷新页面。
+
+价目默认按 DeepSeek 官方 2026-12-07 刊例价（人民币和美元各一套，高峰价），
+高峰时段为 UTC 周一至周五 01:00–04:00、06:00–10:00，其余时段按「空闲倍率」
+（默认 0.5）折算。价目、货币、倍率都能在弹窗里改，保存在浏览器
+`localStorage` 的 `dsh.api-spend.settings.v1` 下。
+
+这是**估算**：按上报 token 数乘刊例价计算，不含余额、不含单独计费的产品、
+不知道折扣，最终以平台账单为准；法定节假日未单独建模（节假日工作日按高峰价计）。
+未在价目表里的模型会计 token 但不计费，弹窗里会标为「未定价模型」。
+
+## License
+
+MIT — see [LICENSE](LICENSE).

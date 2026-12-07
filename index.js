@@ -1,0 +1,227 @@
+/**
+ * API spend — a session projection that publishes the provider-reported token
+ * usage of the whole durable session log, one entry per model call.
+ *
+ * The plugin prices nothing itself: it publishes tokens, and the client applies
+ * the user's currency and price table. That keeps a price edit instant and
+ * local, while every token figure stays a replay of the committed log.
+ *
+ * The fold mirrors the token meter's replacement semantics: within one
+ * (turn, step) a later usage sample replaces the previous one, and an
+ * `llm/retry-started` closes the slot so a retried attempt bills separately.
+ */
+
+/** A non-negative integer token count from an untrusted usage field. */
+function tokens(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? Math.round(value)
+    : 0
+}
+
+/** The four disjoint provider usage buckets of one assistant settlement. */
+function bucketsOf(usage) {
+  return {
+    hit: tokens(usage.cacheReadTokens),
+    miss: tokens(usage.inputTokens),
+    out: tokens(usage.outputTokens),
+    write: tokens(usage.cacheWriteTokens),
+  }
+}
+
+/** Structural equality of two token buckets. */
+function sameBuckets(left, right) {
+  return left.hit === right.hit
+    && left.miss === right.miss
+    && left.out === right.out
+    && left.write === right.write
+}
+
+/** Provider usage reported by one durable Assistant settlement, if any. */
+function usageOf(event) {
+  const data = event.data
+  if (data === null || typeof data !== 'object') return undefined
+  if (data.usage !== null && typeof data.usage === 'object') return data.usage
+  const stream = data.stream
+  if (!Array.isArray(stream)) return undefined
+  for (let index = stream.length - 1; index >= 0; index -= 1) {
+    const chunk = stream[index] !== null && typeof stream[index] === 'object'
+      ? stream[index].chunk
+      : undefined
+    if (chunk !== null && typeof chunk === 'object'
+      && chunk.type === 'usage' && chunk.usage !== null && typeof chunk.usage === 'object') {
+      return chunk.usage
+    }
+  }
+  return undefined
+}
+
+/**
+ * Pricing tier of one settlement: peak on a weekday between 01:00–04:00 or
+ * 06:00–10:00 UTC, otherwise off-peak. Chinese public holidays are not
+ * modelled, so a holiday weekday is recorded at peak rates.
+ */
+function tierOf(time) {
+  const date = typeof time === 'number' && Number.isFinite(time) ? new Date(time) : new Date(0)
+  const day = date.getUTCDay()
+  if (day === 0 || day === 6) return 'offPeak'
+  const hour = date.getUTCHours()
+  return (hour >= 1 && hour < 4) || (hour >= 6 && hour < 10) ? 'peak' : 'offPeak'
+}
+
+/** The durable assistant message id of one settlement, when it carries one. */
+function messageIdOf(event) {
+  const data = event.data
+  if (data === null || typeof data !== 'object') return undefined
+  const message = data.message
+  if (message === null || typeof message !== 'object') return undefined
+  return typeof message.id === 'string' && message.id !== '' ? message.id : undefined
+}
+
+/** The projection's initial state. */
+function init() {
+  return { route: null, steps: [], last: null }
+}
+
+/** Normalize one persisted step, dropping anything malformed. */
+function parseStep(raw) {
+  if (raw === null || typeof raw !== 'object') return undefined
+  if (typeof raw.model !== 'string' || raw.model === '') return undefined
+  const buckets = bucketsOf({
+    cacheReadTokens: raw.hit,
+    inputTokens: raw.miss,
+    outputTokens: raw.out,
+    cacheWriteTokens: raw.write,
+  })
+  return {
+    time: tokens(raw.time),
+    model: raw.model,
+    tier: raw.tier === 'peak' ? 'peak' : 'offPeak',
+    messageId: typeof raw.messageId === 'string' && raw.messageId !== '' ? raw.messageId : undefined,
+    ...buckets,
+  }
+}
+
+/**
+ * Normalize a persisted state row before it is used. State is plain JSON, so
+ * a checkpoint written by an older or damaged row is repaired rather than
+ * trusted.
+ */
+function parseState(raw) {
+  if (raw === null || typeof raw !== 'object') return init()
+  const steps = []
+  for (const candidate of Array.isArray(raw.steps) ? raw.steps : []) {
+    const step = parseStep(candidate)
+    if (step !== undefined) steps.push(step)
+  }
+  const last = raw.last !== null && typeof raw.last === 'object'
+    && Number.isInteger(raw.last.index)
+    && raw.last.index >= 0
+    && raw.last.index < steps.length
+    ? { turn: tokens(raw.last.turn), step: tokens(raw.last.step), index: raw.last.index }
+    : null
+  return {
+    route: typeof raw.route === 'string' && raw.route !== '' ? raw.route : null,
+    steps,
+    last,
+  }
+}
+
+/** The schema-like face the registry needs for checkpointed state. */
+const stateSchema = { parse: parseState }
+
+/** The schema-like face the registry needs for the client view. */
+const viewSchema = { parse: value => value }
+
+/** Cached wire views, keyed by the state object they were computed from. */
+const views = new WeakMap()
+
+/**
+ * Publish the client view. Tokens only: the client owns currency and prices.
+ * Steps are already in log order. The result is cached per state object so an
+ * unchanged fold returns one stable value.
+ */
+function viewOf(state) {
+  const cached = views.get(state)
+  if (cached !== undefined) return cached
+  const view = { requests: state.steps.length, steps: state.steps }
+  views.set(state, view)
+  return view
+}
+
+/** The session projection unit. */
+const definition = {
+  key: 'apiSpend',
+  stateVersion: 2,
+  stateSchema,
+  init,
+  apply(state, event) {
+    if (event.type === 'request/header') {
+      const header = event.data !== null && typeof event.data === 'object' ? event.data.header : undefined
+      const config = header !== null && typeof header === 'object' ? header.config : undefined
+      const model = config !== null && typeof config === 'object' ? config.model : undefined
+      if (typeof model !== 'string' || model === '') return state
+      return state.route === model ? state : { ...state, route: model }
+    }
+    if (event.type === 'llm/retry-started') {
+      const last = state.last
+      if (last === null) return state
+      const data = event.data !== null && typeof event.data === 'object' ? event.data : {}
+      return last.turn === data.turn && last.step === data.step ? { ...state, last: null } : state
+    }
+    if (event.type !== 'assistant/message' && event.type !== 'assistant/attempt') return state
+    const usage = usageOf(event)
+    if (usage === undefined) return state
+
+    const data = event.data
+    const turn = tokens(data.turn)
+    const step = tokens(data.step)
+    const model = state.route === null ? 'unknown' : state.route
+    const tier = tierOf(event.time)
+    const buckets = bucketsOf(usage)
+    const messageId = messageIdOf(event)
+    const previous = state.last !== null && state.last.turn === turn && state.last.step === step
+      ? state.last
+      : null
+    const next = { time: tokens(event.time), model, tier, messageId, ...buckets }
+
+    if (previous !== null) {
+      const current = state.steps[previous.index]
+      if (current !== undefined
+        && current.model === next.model
+        && current.tier === next.tier
+        && current.messageId === next.messageId
+        && sameBuckets(current, next)) {
+        return state
+      }
+      const steps = state.steps.slice()
+      steps[previous.index] = next
+      return { route: state.route, steps, last: previous }
+    }
+
+    const steps = state.steps.concat(next)
+    return { route: state.route, steps, last: { turn, step, index: steps.length - 1 } }
+  },
+  wire: {
+    viewSchema,
+    view: viewOf,
+    // The step list is large and only the open Session needs it, so it stays
+    // out of session-summary checkpoints.
+    summary: false,
+  },
+}
+
+export const inject = ['sessionProjections']
+
+export function apply(ctx) {
+  const registration = ctx.sessionProjections.register(definition)
+  const settled = registration.catch((error) => {
+    console.error('[api-spend] session projection registration failed', error)
+    return undefined
+  })
+  ctx.effect(
+    () => () => {
+      void settled.then(handle => handle?.dispose())
+    },
+    'api-spend: unregister projection',
+  )
+}

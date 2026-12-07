@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "API spend",
+    "description": "Estimated DeepSeek API spend for the current session: a composer pill with a cumulative cost curve (by step or by time), a per-model breakdown, per-message estimates, editable CNY/USD list prices, and a right-sidebar panel. The Platform bill remains authoritative."
+  }
+}

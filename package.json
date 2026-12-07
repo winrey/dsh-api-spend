@@ -1,0 +1,50 @@
+{
+  "name": "dsh-api-spend",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Per-session DeepSeek API spend for the DSH web client: composer pill, per-step curve, editable prices in CNY or USD, and a right-sidebar panel.",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "cost",
+    "billing",
+    "usage"
+  ],
+  "license": "MIT",
+  "author": "Winrey Ma",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/winrey/dsh-api-spend"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  }
+}

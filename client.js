@@ -1,0 +1,790 @@
+/**
+ * API spend — client half.
+ *
+ * Reads the Host `apiSpend` projection (provider-reported tokens per model
+ * call), prices it with a user-editable table, and shows it in four places:
+ * the composer pill, a hover chart, a details dialog, and a right-sidebar
+ * panel. Every assistant message also carries its own estimate.
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-api-spend',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const { useState, useEffect, useRef } = React
+
+    const NS = 'dsh-api-spend'
+    const VERSION = '1.1.0'
+    const STORAGE_KEY = 'dsh.api-spend.settings.v1'
+
+    // DeepSeek list prices per 1M tokens, peak rates, USD and CNY.
+    const DEFAULT_USD = {
+      'deepseek-flash': { hit: 0.006, miss: 0.3, out: 1.2 },
+      'deepseek-v4-pro': { hit: 0.044, miss: 1.32, out: 3.96 },
+    }
+    const DEFAULT_CNY = {
+      'deepseek-flash': { hit: 0.04, miss: 2, out: 8 },
+      'deepseek-v4-pro': { hit: 0.3, miss: 9, out: 27 },
+    }
+
+    const DICT = {
+      en: {
+        pill: 'API spend',
+        pillHint: 'API spend (estimate) — hover for the curve, click for details',
+        title: 'API spend',
+        subtitle: 'This session · estimate',
+        requests: 'requests',
+        chartByStep: 'By step',
+        chartByTime: 'By time',
+        chartEmpty: 'No model calls yet',
+        chartCaption: 'Cumulative estimate',
+        cacheHit: 'Cache hit',
+        cacheMiss: 'Cache miss',
+        output: 'Output',
+        unpriced: 'No price for',
+        settings: 'Prices',
+        settingsNote: 'List price per 1M tokens, peak hours. Off-peak is multiplied by the off-peak factor.',
+        currency: 'Currency',
+        offPeakFactor: 'Off-peak factor',
+        reset: 'Restore defaults',
+        openSidebar: 'Show in right sidebar',
+        close: 'Close',
+        sidebarTitle: 'API spend',
+        guideTitle: 'API spend',
+        guideDescription: 'Estimated cost of this session, by step over time.',
+        messageCostHint: 'Estimated API cost of this message',
+        note: 'Estimate: provider-reported tokens × your price table, peak and off-peak by request time. The Platform bill is authoritative.',
+        unavailable: 'The session projection is unavailable in this panel.',
+      },
+      zh: {
+        pill: 'API 花销',
+        pillHint: 'API 花销（估算）— 悬停看曲线，点击看明细',
+        title: 'API 花销',
+        subtitle: '当前会话 · 估算',
+        requests: '次请求',
+        chartByStep: '按步',
+        chartByTime: '按时间',
+        chartEmpty: '还没有模型调用',
+        chartCaption: '累计估算',
+        cacheHit: '缓存命中',
+        cacheMiss: '未命中缓存',
+        output: '输出',
+        unpriced: '未定价模型',
+        settings: '价目',
+        settingsNote: '每百万 tokens 的高峰价；空闲时段按空闲倍率折算。',
+        currency: '货币',
+        offPeakFactor: '空闲倍率',
+        reset: '恢复默认',
+        openSidebar: '在右侧面板显示',
+        close: '关闭',
+        sidebarTitle: 'API 花销',
+        guideTitle: 'API 花销',
+        guideDescription: '本会话的花费估算，按步或按时间累计。',
+        messageCostHint: '这条回复的 API 花费估算',
+        note: '估算方式：服务端上报的 token 数 × 你设置的价目，按请求时间区分峰谷。最终以平台账单为准。',
+        unavailable: '此面板读不到会话投影。',
+      },
+    }
+
+    const CSS = `
+.dsh-api-spend-anchor{display:inline-flex;align-items:center;min-width:0}
+.dsh-api-spend-pill{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;max-width:100%;padding:1px 8px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,#6b7280);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;cursor:pointer}
+@media (hover:hover){.dsh-api-spend-pill:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#4b5563)}}
+.dsh-api-spend-pill svg{width:14px;height:14px;flex:none;opacity:.85}
+.dsh-api-spend-amount{font-variant-numeric:tabular-nums}
+.dsh-api-spend-pop{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(340px,calc(100vw - 24px));padding:12px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));box-shadow:var(--dsw-elevation-prominent,0 8px 32px rgba(0,0,0,.18));color:var(--dsw-alias-label-secondary,#4b5563);font:inherit;font-size:12px;line-height:18px}
+.dsh-api-spend-pop::backdrop{background:transparent}
+.dsh-api-spend-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.dsh-api-spend-title{margin:0;color:var(--dsw-alias-label-primary,#111);font-size:13px;font-weight:500;line-height:20px}
+.dsh-api-spend-sub{margin:2px 0 0;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:11px;line-height:16px}
+.dsh-api-spend-total{font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary,#111);font-size:20px;font-weight:600;line-height:24px;white-space:nowrap}
+.dsh-api-spend-close{border:0;background:transparent;color:var(--dsw-alias-label-tertiary,#6b7280);font:inherit;border-radius:var(--dsw-radius-sm,6px);cursor:pointer;padding:2px 6px;margin:-2px -6px 0 0}
+.dsh-api-spend-close:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#4b5563)}
+.dsh-api-spend-rule{border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb);margin:12px 0}
+.dsh-api-spend-toggle{display:inline-flex;padding:1px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-layer-1,rgba(0,0,0,.04))}
+.dsh-api-spend-toggle button{border:0;background:transparent;color:var(--dsw-alias-label-tertiary,#6b7280);font:inherit;font-size:11px;line-height:18px;padding:1px 8px;border-radius:var(--dsw-radius-sm,6px);cursor:pointer}
+.dsh-api-spend-toggle button[aria-pressed='true']{background:var(--dsw-alias-bg-layer-3,#fff);color:var(--dsw-alias-label-primary,#111);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.dsh-api-spend-chart{display:block;width:100%;height:auto;margin:8px 0 2px;overflow:visible}
+.dsh-api-spend-caption{display:flex;justify-content:space-between;gap:12px;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:11px;line-height:16px}
+.dsh-api-spend-table{display:flex;flex-direction:column;gap:8px}
+.dsh-api-spend-model{display:flex;flex-direction:column;gap:2px}
+.dsh-api-spend-modelhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;color:var(--dsw-alias-label-primary,#111)}
+.dsh-api-spend-modelname{font-family:var(--dsw-font-family-monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:11px;overflow-wrap:anywhere}
+.dsh-api-spend-modelcost{font-variant-numeric:tabular-nums;white-space:nowrap}
+.dsh-api-spend-row{display:grid;grid-template-columns:minmax(72px,auto) minmax(0,1fr) minmax(64px,auto);gap:0 12px;color:var(--dsw-alias-label-tertiary,#6b7280)}
+.dsh-api-spend-num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.dsh-api-spend-field{display:grid;grid-template-columns:minmax(96px,auto) repeat(3,minmax(0,1fr));gap:6px 8px;align-items:center}
+.dsh-api-spend-label{color:var(--dsw-alias-label-tertiary,#6b7280);font-size:11px}
+.dsh-api-spend-input{box-sizing:border-box;width:100%;height:24px;padding:0 6px;border:.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
+.dsh-api-spend-input:focus{outline:none;border-color:var(--dsw-alias-border-selected,#4d6bfe)}
+.dsh-api-spend-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.dsh-api-spend-button{border:.5px solid var(--dsw-alias-border-l2,#e5e7eb);background:transparent;color:var(--dsw-alias-label-secondary,#4b5563);font:inherit;font-size:11px;line-height:18px;padding:2px 8px;border-radius:var(--dsw-radius-sm,6px);cursor:pointer}
+.dsh-api-spend-button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05));color:var(--dsw-alias-label-primary,#111)}
+.dsh-api-spend-note{margin:12px 0 0;padding-top:10px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb);color:var(--dsw-alias-label-tertiary,#6b7280);font-size:11px;line-height:16px}
+.dsh-api-spend-warn{margin:8px 0 0;color:var(--dsw-alias-label-warning,#b45309);font-size:11px;line-height:16px}
+.dsh-api-spend-version{margin:6px 0 0;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:10px;line-height:14px}
+.dsh-api-spend-dialog{margin:auto;width:min(520px,calc(100vw - 24px));max-height:min(84vh,760px);overflow:auto;box-sizing:border-box;padding:16px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));color:var(--dsw-alias-label-secondary,#4b5563);box-shadow:var(--dsw-elevation-prominent,0 8px 32px rgba(0,0,0,.18));font:inherit;font-size:12px;line-height:18px}
+.dsh-api-spend-dialog::backdrop{background:rgba(0,0,0,.28)}
+.dsh-api-spend-cost{display:inline-flex;align-items:center;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 2px);white-space:nowrap}
+.dsh-api-spend-panel{display:flex;flex-direction:column;gap:12px;padding:12px;height:100%;box-sizing:border-box;overflow:auto;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4b5563)}
+`
+
+    const clone = (value) => JSON.parse(JSON.stringify(value))
+
+    /** Default settings for one currency. */
+    function defaultTable(currency) {
+      return currency === 'CNY' ? clone(DEFAULT_CNY) : clone(DEFAULT_USD)
+    }
+
+    function freshSettings(currency = 'CNY') {
+      return {
+        v: 1,
+        currency,
+        offPeakFactor: 0.5,
+        tables: { USD: defaultTable('USD'), CNY: defaultTable('CNY') },
+      }
+    }
+
+    /** Repair a persisted settings object; anything malformed falls back to defaults. */
+    function normalizeSettings(raw) {
+      const base = freshSettings()
+      if (raw === null || typeof raw !== 'object') return base
+      const currency = raw.currency === 'USD' || raw.currency === 'CNY' ? raw.currency : base.currency
+      const factor = Number(raw.offPeakFactor)
+      const tables = { USD: defaultTable('USD'), CNY: defaultTable('CNY') }
+      if (raw.tables !== null && typeof raw.tables === 'object') {
+        for (const key of ['USD', 'CNY']) {
+          const table = raw.tables[key]
+          if (table === null || typeof table !== 'object') continue
+          for (const [model, price] of Object.entries(table)) {
+            if (price === null || typeof price !== 'object') continue
+            const hit = Number(price.hit)
+            const miss = Number(price.miss)
+            const out = Number(price.out)
+            if (![hit, miss, out].every(Number.isFinite) || [hit, miss, out].some(value => value < 0)) continue
+            tables[key][model] = { hit, miss, out }
+          }
+        }
+      }
+      return {
+        v: 1,
+        currency,
+        offPeakFactor: Number.isFinite(factor) && factor >= 0 && factor <= 1 ? factor : base.offPeakFactor,
+        tables,
+      }
+    }
+
+    function readSettings() {
+      try {
+        const text = window.localStorage.getItem(STORAGE_KEY)
+        return text === null ? freshSettings() : normalizeSettings(JSON.parse(text))
+      } catch {
+        return freshSettings()
+      }
+    }
+
+    function persistSettings(settings) {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+      } catch {
+        // A blocked storage write leaves the in-memory settings in force.
+      }
+    }
+
+    let settings = readSettings()
+    const settingsListeners = new Set()
+
+    function updateSettings(mutate) {
+      settings = normalizeSettings(mutate(settings))
+      persistSettings(settings)
+      for (const listener of settingsListeners) listener()
+    }
+
+    function useSettings() {
+      const [, bump] = useState(0)
+      useEffect(() => {
+        const listener = () => bump(value => value + 1)
+        settingsListeners.add(listener)
+        return () => { settingsListeners.delete(listener) }
+      }, [])
+      return settings
+    }
+
+    const symbolOf = currency => (currency === 'CNY' ? '¥' : '$')
+
+    /** Compact money for the pill: never claims more precision than cents. */
+    function money(value, currency) {
+      const symbol = symbolOf(currency)
+      if (!(value > 0)) return `${symbol}0.00`
+      if (value < 0.01) return `<${symbol}0.01`
+      if (value < 1) return `${symbol}${value.toFixed(3)}`
+      return `${symbol}${value.toFixed(2)}`
+    }
+
+    /** Money for one detail line. */
+    function exactMoney(value, currency) {
+      const symbol = symbolOf(currency)
+      if (!(value > 0)) return `${symbol}0.00`
+      if (value < 0.0001) return `<${symbol}0.0001`
+      if (value < 1) return `${symbol}${value.toFixed(4)}`
+      return `${symbol}${value.toFixed(2)}`
+    }
+
+    /** Money for a per-message label: small amounts keep four decimals. */
+    function preciseMoney(value, currency) {
+      const symbol = symbolOf(currency)
+      if (!(value > 0)) return `${symbol}0.00`
+      if (value < 0.0001) return `<${symbol}0.0001`
+      if (value < 1) return `${symbol}${value.toFixed(4)}`
+      return `${symbol}${value.toFixed(2)}`
+    }
+
+    /** Grouped token count. */
+    function tokensText(value) {
+      return typeof value === 'number' && Number.isFinite(value)
+        ? Math.round(value).toLocaleString('en-US')
+        : '0'
+    }
+
+    const EMPTY_STEP = { hit: 0, miss: 0, out: 0, write: 0 }
+
+    /** Cost of one model call under one price table. */
+    function stepCost(step, table, offPeakFactor) {
+      const price = table[step.model]
+      if (price === undefined) return null
+      const factor = step.tier === 'peak' ? 1 : offPeakFactor
+      return ((step.hit ?? 0) / 1e6) * price.hit * factor
+        + (((step.miss ?? 0) + (step.write ?? 0)) / 1e6) * price.miss * factor
+        + ((step.out ?? 0) / 1e6) * price.out * factor
+    }
+
+    /**
+     * Price a projection view: per-model rows, per-step costs, and the total.
+     * Unpriced models keep their tokens but contribute zero cost.
+     */
+    function priceView(view, current) {
+      const table = current.tables[current.currency] ?? {}
+      const rows = new Map()
+      const steps = []
+      let total = 0
+      for (const step of Array.isArray(view?.steps) ? view.steps : []) {
+        const cost = stepCost(step, table, current.offPeakFactor)
+        const row = rows.get(step.model) ?? {
+          model: step.model,
+          priced: table[step.model] !== undefined,
+          cost: 0,
+          hit: { tokens: 0, cost: 0 },
+          miss: { tokens: 0, cost: 0 },
+          out: { tokens: 0, cost: 0 },
+        }
+        const hit = step.hit ?? 0
+        const miss = (step.miss ?? 0) + (step.write ?? 0)
+        const out = step.out ?? 0
+        const price = table[step.model]
+        const factor = step.tier === 'peak' ? 1 : current.offPeakFactor
+        row.hit.tokens += hit
+        row.miss.tokens += miss
+        row.out.tokens += out
+        if (price !== undefined) {
+          row.hit.cost += (hit / 1e6) * price.hit * factor
+          row.miss.cost += (miss / 1e6) * price.miss * factor
+          row.out.cost += (out / 1e6) * price.out * factor
+        }
+        row.cost += cost ?? 0
+        rows.set(step.model, row)
+        if (cost !== null) total += cost
+        steps.push({ time: step.time ?? 0, cost: cost ?? 0 })
+      }
+      return {
+        total,
+        steps,
+        models: [...rows.values()].sort((left, right) => right.cost - left.cost),
+        unpriced: [...rows.values()].filter(row => !row.priced).map(row => row.model),
+      }
+    }
+
+    /** The message a spend step belongs to, or undefined. */
+    function stepOfMessage(view, messageId) {
+      if (messageId === undefined || messageId === null) return undefined
+      const steps = Array.isArray(view?.steps) ? view.steps : []
+      for (let index = steps.length - 1; index >= 0; index -= 1) {
+        if (steps[index].messageId === messageId) return steps[index]
+      }
+      return undefined
+    }
+
+    /**
+     * Translation seat. The framework `t` wins when the slot supplies one; the
+     * local dictionary keeps the widget readable if that seat is absent.
+     */
+    function translator(seat) {
+      const tag = (typeof document !== 'undefined' && document.documentElement.lang)
+        || (typeof navigator !== 'undefined' && navigator.language)
+        || 'en'
+      const dict = tag.toLowerCase().startsWith('zh') ? DICT.zh : DICT.en
+      return (key) => {
+        if (typeof seat === 'function') {
+          try {
+            const value = seat(key)
+            if (typeof value === 'string' && value !== key) return value
+          } catch {
+            // A missing namespace must not blank the widget.
+          }
+        }
+        return dict[key] !== undefined ? dict[key] : key
+      }
+    }
+
+    function CoinIcon() {
+      return h('svg', { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true },
+        h('rect', {
+          x: 1.75, y: 4.25, width: 12.5, height: 8.5, rx: 2,
+          fill: 'none', stroke: 'currentColor', strokeWidth: 1.3,
+        }),
+        h('circle', { cx: 10.9, cy: 8.5, r: 1.15, fill: 'currentColor' }),
+      )
+    }
+
+    /** Cumulative-cost curve, by step index or by wall-clock time. */
+    function SpendChart({ steps, dimension, currency, labels }) {
+      const width = 320
+      const height = 84
+      const pad = 6
+      if (steps.length === 0) return h('p', { className: 'dsh-api-spend-caption' }, labels.empty)
+      let total = 0
+      const points = steps.map((step, index) => {
+        total += step.cost
+        return { index, time: step.time, total }
+      })
+      const max = total > 0 ? total : 1
+      const firstTime = steps[0].time
+      const lastTime = steps[steps.length - 1].time
+      const span = lastTime - firstTime
+      const position = (point) => {
+        const ratio = dimension === 'time'
+          ? (span > 0 ? (point.time - firstTime) / span : (steps.length > 1 ? point.index / (steps.length - 1) : 1))
+          : (steps.length > 1 ? point.index / (steps.length - 1) : 1)
+        return [
+          pad + (width - pad * 2) * ratio,
+          height - pad - (height - pad * 2) * (point.total / max),
+        ]
+      }
+      const coords = points.map(position)
+      const line = coords.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L ')
+      const area = `M ${pad.toFixed(1)} ${(height - pad).toFixed(1)} L ${line} L ${(width - pad).toFixed(1)} ${(height - pad).toFixed(1)} Z`
+      const last = coords[coords.length - 1]
+      return h(React.Fragment, null,
+        h('svg', {
+          className: 'dsh-api-spend-chart',
+          viewBox: `0 0 ${width} ${height}`,
+          role: 'img',
+          'aria-label': `${labels.caption} ${exactMoney(total, currency)}`,
+        },
+        h('line', {
+          x1: pad, y1: height - pad, x2: width - pad, y2: height - pad,
+          stroke: 'var(--dsw-alias-border-l2, #e5e7eb)', strokeWidth: 1,
+        }),
+        h('path', { d: area, fill: 'var(--dsw-alias-brand-primary, #4d6bfe)', opacity: 0.12 }),
+        h('path', {
+          d: `M ${line}`, fill: 'none', stroke: 'var(--dsw-alias-brand-primary, #4d6bfe)',
+          strokeWidth: 1.6, strokeLinejoin: 'round', strokeLinecap: 'round',
+        }),
+        h('circle', {
+          cx: last[0], cy: last[1], r: 2.4,
+          fill: 'var(--dsw-alias-brand-primary, #4d6bfe)',
+        }),
+        ),
+        h('div', { className: 'dsh-api-spend-caption' },
+          h('span', null, labels.caption),
+          h('span', null, exactMoney(total, currency)),
+        ),
+      )
+    }
+
+    /** Per-model token and cost table. */
+    function ModelTable({ plan, labels }) {
+      const current = useSettings()
+      return h('div', { className: 'dsh-api-spend-table' },
+        ...plan.models.map(model => h('div', { className: 'dsh-api-spend-model', key: model.model },
+          h('div', { className: 'dsh-api-spend-modelhead' },
+            h('span', { className: 'dsh-api-spend-modelname' }, model.model),
+            h('span', { className: 'dsh-api-spend-modelcost' },
+              model.priced ? exactMoney(model.cost, current.currency) : '—'),
+          ),
+          h('div', { className: 'dsh-api-spend-row' },
+            h('span', null, labels.cacheHit),
+            h('span', { className: 'dsh-api-spend-num' }, tokensText(model.hit.tokens)),
+            h('span', { className: 'dsh-api-spend-num' }, exactMoney(model.hit.cost, current.currency)),
+          ),
+          h('div', { className: 'dsh-api-spend-row' },
+            h('span', null, labels.cacheMiss),
+            h('span', { className: 'dsh-api-spend-num' }, tokensText(model.miss.tokens)),
+            h('span', { className: 'dsh-api-spend-num' }, exactMoney(model.miss.cost, current.currency)),
+          ),
+          h('div', { className: 'dsh-api-spend-row' },
+            h('span', null, labels.output),
+            h('span', { className: 'dsh-api-spend-num' }, tokensText(model.out.tokens)),
+            h('span', { className: 'dsh-api-spend-num' }, exactMoney(model.out.cost, current.currency)),
+          ),
+        )),
+      )
+    }
+
+    /** One editable price field. */
+    function PriceInput({ value, onChange }) {
+      const [draft, setDraft] = useState(String(value))
+      useEffect(() => {
+        if (Number(draft) !== value) setDraft(String(value))
+      }, [value])
+      return h('input', {
+        className: 'dsh-api-spend-input',
+        type: 'number',
+        min: 0,
+        step: 0.001,
+        inputMode: 'decimal',
+        value: draft,
+        onChange: (event) => {
+          const raw = event.target.value
+          setDraft(raw)
+          const parsed = Number(raw)
+          if (raw !== '' && Number.isFinite(parsed) && parsed >= 0) onChange(parsed)
+        },
+        onBlur: () => setDraft(String(value)),
+      })
+    }
+
+    /** Currency, off-peak factor, and per-model list prices. */
+    function PriceSettings({ labels }) {
+      const current = useSettings()
+      const table = current.tables[current.currency]
+      const models = Object.keys(table)
+      const setCurrency = (currency) => updateSettings(next => ({ ...next, currency }))
+      const setFactor = (factor) => updateSettings(next => ({ ...next, offPeakFactor: factor }))
+      const setPrice = (model, field, value) => updateSettings(next => {
+        const tables = { ...next.tables, [next.currency]: { ...next.tables[next.currency] } }
+        tables[next.currency][model] = { ...tables[next.currency][model], [field]: value }
+        return { ...next, tables }
+      })
+      return h('div', { className: 'dsh-api-spend-table' },
+        h('div', { className: 'dsh-api-spend-actions' },
+          h('div', { className: 'dsh-api-spend-toggle', role: 'group', 'aria-label': labels.currency },
+            h('button', {
+              type: 'button', 'aria-pressed': current.currency === 'CNY', onClick: () => setCurrency('CNY'),
+            }, '¥ CNY'),
+            h('button', {
+              type: 'button', 'aria-pressed': current.currency === 'USD', onClick: () => setCurrency('USD'),
+            }, '$ USD'),
+          ),
+          h('label', { className: 'dsh-api-spend-label' },
+            labels.offPeakFactor, ' ',
+            h('span', { style: { display: 'inline-block', width: 64, verticalAlign: 'middle' } },
+              h(PriceInput, { value: current.offPeakFactor, onChange: setFactor }),
+            ),
+          ),
+        ),
+        h('div', { className: 'dsh-api-spend-field' },
+          h('span', { className: 'dsh-api-spend-label' }, ''),
+          h('span', { className: 'dsh-api-spend-label', style: { textAlign: 'right' } }, labels.cacheHit),
+          h('span', { className: 'dsh-api-spend-label', style: { textAlign: 'right' } }, labels.cacheMiss),
+          h('span', { className: 'dsh-api-spend-label', style: { textAlign: 'right' } }, labels.output),
+        ),
+        ...models.map(model => h('div', { className: 'dsh-api-spend-field', key: model },
+          h('span', { className: 'dsh-api-spend-modelname' }, model),
+          h(PriceInput, { value: table[model].hit, onChange: value => setPrice(model, 'hit', value) }),
+          h(PriceInput, { value: table[model].miss, onChange: value => setPrice(model, 'miss', value) }),
+          h(PriceInput, { value: table[model].out, onChange: value => setPrice(model, 'out', value) }),
+        )),
+        h('div', { className: 'dsh-api-spend-actions' },
+          h('span', { className: 'dsh-api-spend-label' }, labels.settingsNote),
+          h('button', {
+            type: 'button',
+            className: 'dsh-api-spend-button',
+            onClick: () => updateSettings(next => ({
+              ...next,
+              offPeakFactor: 0.5,
+              tables: { ...next.tables, [next.currency]: defaultTable(next.currency) },
+            })),
+          }, labels.reset),
+        ),
+      )
+    }
+
+    /** The composer pill with its hover chart. */
+    function SpendPill(props) {
+      const current = useSettings()
+      const t = translator(props.t)
+      const view = typeof props.useProjection === 'function' ? props.useProjection('apiSpend') : undefined
+      const [dimension, setDimension] = useState('step')
+      const dialog = useRef(null)
+      const pop = useRef(null)
+      const anchor = useRef(null)
+      const closeTimer = useRef(null)
+
+      const plan = view === undefined || view === null
+        ? { total: 0, steps: [], models: [], unpriced: [] }
+        : priceView(view, current)
+
+      if (view === undefined || view === null || plan.steps.length === 0) return null
+
+      const openDetails = () => {
+        hidePopover()
+        const element = dialog.current
+        if (element !== null && typeof element.showModal === 'function' && !element.open) element.showModal()
+      }
+      const hidePopover = () => {
+        if (closeTimer.current !== null) { clearTimeout(closeTimer.current); closeTimer.current = null }
+        const element = pop.current
+        if (element !== null && typeof element.hidePopover === 'function' && element.matches(':popover-open')) {
+          element.hidePopover()
+        }
+      }
+      const showPopover = () => {
+        if (closeTimer.current !== null) { clearTimeout(closeTimer.current); closeTimer.current = null }
+        const element = pop.current
+        const trigger = anchor.current
+        if (element === null || trigger === null || typeof element.showPopover !== 'function') return
+        const rect = trigger.getBoundingClientRect()
+        element.style.left = `${Math.min(Math.max(12, rect.left), window.innerWidth - 12 - 340)}px`
+        element.style.top = 'auto'
+        element.style.bottom = `${Math.max(12, window.innerHeight - rect.top + 8)}px`
+        if (!element.matches(':popover-open')) element.showPopover()
+      }
+      const scheduleHide = () => {
+        if (closeTimer.current !== null) clearTimeout(closeTimer.current)
+        closeTimer.current = setTimeout(() => { closeTimer.current = null; hidePopover() }, 140)
+      }
+
+      return h(React.Fragment, null,
+        h('style', null, CSS),
+        h('span', {
+          className: 'dsh-api-spend-anchor',
+          ref: anchor,
+          onPointerEnter: showPopover,
+          onPointerLeave: scheduleHide,
+        },
+        h('button', {
+          type: 'button',
+          className: 'dsh-api-spend-pill',
+          title: `${t('pillHint')} · ${exactMoney(plan.total, current.currency)}`,
+          'aria-label': t('pill'),
+          'aria-haspopup': 'dialog',
+          onClick: openDetails,
+        },
+        h(CoinIcon),
+        h('span', { className: 'dsh-api-spend-amount' }, money(plan.total, current.currency)),
+        ),
+        h('div', {
+          className: 'dsh-api-spend-pop',
+          ref: pop,
+          popover: 'manual',
+          onClick: event => event.stopPropagation(),
+        },
+        h('div', { className: 'dsh-api-spend-head' },
+          h('div', null,
+            h('h2', { className: 'dsh-api-spend-title' }, t('title')),
+            h('p', { className: 'dsh-api-spend-sub' }, t('subtitle'), ' · ', String(view.requests ?? plan.steps.length), ' ', t('requests')),
+          ),
+          h('div', { className: 'dsh-api-spend-total' }, money(plan.total, current.currency)),
+        ),
+        h('div', { className: 'dsh-api-spend-rule' }),
+        h('div', { className: 'dsh-api-spend-toggle', role: 'group' },
+          h('button', {
+            type: 'button', 'aria-pressed': dimension === 'step', onClick: () => setDimension('step'),
+          }, t('chartByStep')),
+          h('button', {
+            type: 'button', 'aria-pressed': dimension === 'time', onClick: () => setDimension('time'),
+          }, t('chartByTime')),
+        ),
+        h(SpendChart, {
+          steps: plan.steps,
+          dimension,
+          currency: current.currency,
+          labels: { caption: t('chartCaption'), empty: t('chartEmpty') },
+        }),
+        ),
+        ),
+        h('dialog', {
+          ref: dialog,
+          className: 'dsh-api-spend-dialog',
+          'aria-label': t('title'),
+          onClick: (event) => {
+            if (event.target === event.currentTarget && dialog.current !== null) dialog.current.close()
+          },
+        },
+        h('div', { className: 'dsh-api-spend-head' },
+          h('div', null,
+            h('h2', { className: 'dsh-api-spend-title' }, t('title')),
+            h('p', { className: 'dsh-api-spend-sub' }, t('subtitle'), ' · ', String(view.requests ?? plan.steps.length), ' ', t('requests')),
+          ),
+          h('div', { className: 'dsh-api-spend-total' }, exactMoney(plan.total, current.currency)),
+        ),
+        h('div', { className: 'dsh-api-spend-rule' }),
+        h('div', { className: 'dsh-api-spend-toggle', role: 'group' },
+          h('button', {
+            type: 'button', 'aria-pressed': dimension === 'step', onClick: () => setDimension('step'),
+          }, t('chartByStep')),
+          h('button', {
+            type: 'button', 'aria-pressed': dimension === 'time', onClick: () => setDimension('time'),
+          }, t('chartByTime')),
+        ),
+        h(SpendChart, {
+          steps: plan.steps,
+          dimension,
+          currency: current.currency,
+          labels: { caption: t('chartCaption'), empty: t('chartEmpty') },
+        }),
+        h('div', { className: 'dsh-api-spend-rule' }),
+        h(ModelTable, { plan, labels: { cacheHit: t('cacheHit'), cacheMiss: t('cacheMiss'), output: t('output') } }),
+        plan.unpriced.length > 0
+          ? h('p', { className: 'dsh-api-spend-warn' }, `${t('unpriced')}: ${plan.unpriced.join(', ')}`)
+          : null,
+        h('div', { className: 'dsh-api-spend-rule' }),
+        h('h3', { className: 'dsh-api-spend-title', style: { marginBottom: 8 } }, t('settings')),
+        h(PriceSettings, { labels: {
+          currency: t('currency'),
+          offPeakFactor: t('offPeakFactor'),
+          settingsNote: t('settingsNote'),
+          reset: t('reset'),
+          cacheHit: t('cacheHit'),
+          cacheMiss: t('cacheMiss'),
+          output: t('output'),
+        } }),
+        h('div', { className: 'dsh-api-spend-rule' }),
+        h('p', { className: 'dsh-api-spend-note' }, t('note')),
+        h('div', { className: 'dsh-api-spend-actions', style: { marginTop: 10 } },
+          h('button', {
+            type: 'button',
+            className: 'dsh-api-spend-button',
+            onClick: () => {
+              if (dialog.current !== null) dialog.current.close()
+              if (typeof props.openSidebar === 'function') props.openSidebar()
+            },
+          }, t('openSidebar')),
+          h('button', {
+            type: 'button',
+            className: 'dsh-api-spend-close',
+            autoFocus: true,
+            onClick: () => { if (dialog.current !== null) dialog.current.close() },
+          }, t('close')),
+        ),
+        h('p', { className: 'dsh-api-spend-version' }, `dsh-api-spend v${VERSION}`),
+        ),
+      )
+    }
+
+    /** Right-sidebar panel body: the same numbers, roomier. */
+    function SpendPanel(props) {
+      const current = useSettings()
+      const t = translator(props.t)
+      const [dimension, setDimension] = useState('step')
+      if (typeof props.useProjection !== 'function') {
+        return h('div', { className: 'dsh-api-spend-panel' }, h('p', null, t('unavailable')))
+      }
+      const view = props.useProjection('apiSpend')
+      if (view === undefined || view === null) {
+        return h('div', { className: 'dsh-api-spend-panel' }, h('p', null, t('chartEmpty')))
+      }
+      const plan = priceView(view, current)
+      return h('div', { className: 'dsh-api-spend-panel' },
+        h('div', { className: 'dsh-api-spend-head' },
+          h('div', null,
+            h('h2', { className: 'dsh-api-spend-title' }, t('title')),
+            h('p', { className: 'dsh-api-spend-sub' }, t('subtitle'), ' · ', String(view.requests ?? plan.steps.length), ' ', t('requests')),
+          ),
+          h('div', { className: 'dsh-api-spend-total' }, exactMoney(plan.total, current.currency)),
+        ),
+        h('div', { className: 'dsh-api-spend-toggle', role: 'group' },
+          h('button', { type: 'button', 'aria-pressed': dimension === 'step', onClick: () => setDimension('step') }, t('chartByStep')),
+          h('button', { type: 'button', 'aria-pressed': dimension === 'time', onClick: () => setDimension('time') }, t('chartByTime')),
+        ),
+        h(SpendChart, {
+          steps: plan.steps,
+          dimension,
+          currency: current.currency,
+          labels: { caption: t('chartCaption'), empty: t('chartEmpty') },
+        }),
+        h('div', { className: 'dsh-api-spend-rule' }),
+        h(ModelTable, { plan, labels: { cacheHit: t('cacheHit'), cacheMiss: t('cacheMiss'), output: t('output') } }),
+        plan.unpriced.length > 0
+          ? h('p', { className: 'dsh-api-spend-warn' }, `${t('unpriced')}: ${plan.unpriced.join(', ')}`)
+          : null,
+        h('div', { className: 'dsh-api-spend-rule' }),
+        h('h3', { className: 'dsh-api-spend-title', style: { marginBottom: 8 } }, t('settings')),
+        h(PriceSettings, { labels: {
+          currency: t('currency'),
+          offPeakFactor: t('offPeakFactor'),
+          settingsNote: t('settingsNote'),
+          reset: t('reset'),
+          cacheHit: t('cacheHit'),
+          cacheMiss: t('cacheMiss'),
+          output: t('output'),
+        } }),
+        h('p', { className: 'dsh-api-spend-note' }, t('note')),
+        h('p', { className: 'dsh-api-spend-version' }, `dsh-api-spend v${VERSION}`),
+      )
+    }
+
+    /** Per-message estimate inside the message action strip. */
+    function MessageCost(props) {
+      const current = useSettings()
+      const t = translator(props.t)
+      if (typeof props.useProjection !== 'function') return null
+      const view = props.useProjection('apiSpend')
+      const step = stepOfMessage(view, props.messageId)
+      if (step === undefined) return null
+      const cost = stepCost(step, current.tables[current.currency] ?? {}, current.offPeakFactor)
+      if (cost === null || !(cost > 0)) return null
+      return h('span', {
+        className: 'dsh-api-spend-cost',
+        title: t('messageCostHint'),
+      }, `≈${preciseMoney(cost, current.currency)}`)
+    }
+
+    return {
+      inject: ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs'],
+      apply(ctx) {
+        const t = ctx.locale.bind(NS)
+        ctx.effect(() => ctx.locale.register(NS, { en: DICT.en, zh: DICT.zh }), 'api-spend: dictionaries')
+
+        ctx.effect(() => ctx.sidebarRightTabs.register({
+          id: NS,
+          kind: 'api-spend',
+          multiple: false,
+          priority: 'extension',
+          title: () => t('sidebarTitle'),
+          guide: [{
+            id: 'open',
+            order: 40,
+            title: () => t('guideTitle'),
+            description: () => t('guideDescription'),
+            icon: CoinIcon,
+          }],
+        }), 'api-spend: sidebar tab type')
+
+        ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+          name: 'sidebar.right.pane.tab',
+          key: NS,
+          locale: NS,
+        }, SpendPanel)), 'api-spend: sidebar body')
+
+        ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+          name: 'conversation.composer.dock',
+          id: 'api-spend',
+          order: 2,
+          locale: NS,
+          inject: () => ({
+            openSidebar: () => ctx.sidebarRight.openTab('api-spend'),
+          }),
+        }, SpendPill)), 'api-spend: composer pill')
+
+        ctx.effect(() => ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
+          name: 'conversation.chat.assistant-actions',
+          id: 'api-spend',
+          order: 40,
+          locale: NS,
+        }, MessageCost)), 'api-spend: message cost')
+      },
+    }
+  },
+})
