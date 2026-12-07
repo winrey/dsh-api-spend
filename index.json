@@ -27,12 +27,12 @@
       },
       "versions": [
         {
-          "version": "1.8.0",
-          "publishTimestamp": 1796644407,
+          "version": "1.9.0",
+          "publishTimestamp": 1796644541,
           "source": {
             "type": "git",
             "url": "https://github.com/winrey/dsh-api-spend",
-            "commit": "1c9e6cdd2e2f36ccc377b3e0c0f6c6048ad10a5c"
+            "commit": "399e89331aeea436b7f0a27050097ea4bb3eb85d"
           },
           "engines": {
             "dsh": ">=0.2.2-rc.5"
