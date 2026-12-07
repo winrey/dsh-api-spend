@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.6.0'
+    const VERSION = '1.8.0'
     const STORAGE_KEY = 'dsh.api-spend.settings.v2'
     const LEGACY_KEY = 'dsh.api-spend.settings.v1'
 
@@ -79,7 +79,11 @@ window.__ModuleLoader__.load({
         unpriced: 'No price for',
         settings: 'Prices',
         pricesTitle: 'API spend prices',
-        pricesNote: 'List price per 1M tokens in the selected currency, peak hours; off-peak multiplies by the factor. Third-party defaults are reference values: USD list prices, with CNY converted at 7.2. Adjust them to your bill.',
+        cardPricesTitle: 'Prices',
+        cardNoPrices: 'No prices yet — add the models you use.',
+        thisRound: 'This round',
+        turnCostHint: 'Estimated API cost of this question so far',
+        pricesNote: 'Prices live in each provider card above; set the currency and the off-peak factor here. Defaults are published list prices (third-party USD, CNY converted at 7.2) — adjust them to your bill.',
         addProvider: 'Provider',
         addModel: 'Model',
         add: 'Add',
@@ -120,7 +124,11 @@ window.__ModuleLoader__.load({
         unpriced: '未定价模型',
         settings: '价目',
         pricesTitle: 'API 花销价目',
-        pricesNote: '按所选货币、每百万 tokens 的刊例价（高峰时段），空闲时段按空闲倍率折算。第三方供应商默认是参考价：美元原价，人民币按 7.2 折算，请按实际账单修改。',
+        cardPricesTitle: '价目',
+        cardNoPrices: '还没有价目，添加你用的模型。',
+        thisRound: '本轮',
+        turnCostHint: '这个问题到目前为止的 API 花费估算',
+        pricesNote: '价目在上方每个供应商卡片里改；这里设置货币与空闲倍率。默认值是官方刊例价（第三方为美元原价，人民币按 7.2 折算），请按实际账单修改。',
         addProvider: '供应商',
         addModel: '模型',
         add: '添加',
@@ -191,6 +199,9 @@ window.__ModuleLoader__.load({
 .dsh-api-spend-group .dsh-api-spend-field{padding:2px 0}
 .dsh-api-spend-text{box-sizing:border-box;min-width:0;flex:1;height:24px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:12px}
 .dsh-api-spend-text:focus{outline:none;border-color:var(--dsw-alias-border-selected,#4d6bfe)}
+.dsh-api-spend-turncost{display:inline-flex;align-items:center;gap:6px;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(24px + var(--dsh-content-font-delta,0px));font-variant-numeric:tabular-nums;white-space:nowrap}
+.dsh-api-spend-card{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding-top:10px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb)}
+.dsh-api-spend-cardhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:2px}
 .dsh-api-spend-models{display:flex;flex-direction:column;gap:8px;margin-top:20px;padding-top:16px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb)}
 .dsh-api-spend-chartwrap{position:relative}
 .dsh-api-spend-charttip{position:absolute;bottom:calc(100% + 6px);transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:236px;padding:6px 8px;border:.5px solid var(--dsw-alias-border-l1,#d9dde3);border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));box-shadow:var(--dsw-elevation-prominent,0 4px 16px rgba(0,0,0,.12));color:var(--dsw-alias-label-secondary,#4b5563);font-size:11px;line-height:15px;pointer-events:none;z-index:2}
@@ -733,7 +744,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Currency, off-peak factor, and per-model list prices grouped by provider. */
-    function PriceSettings({ labels, unpriced, allowAdd }) {
+    function PriceSettings({ labels, unpriced, allowAdd, globalOnly }) {
       const current = useSettings()
       const table = current.tables[current.currency]
       const [draftProvider, setDraftProvider] = useState('')
@@ -770,6 +781,35 @@ window.__ModuleLoader__.load({
         return left.provider.localeCompare(right.provider)
       })
 
+      const headNode = globalOnly === true ? null : h(PriceHead, { labels })
+      const groupNodes = globalOnly === true ? [] : groups.map((group, index) => h('details', {
+        key: group.provider,
+        className: 'dsh-api-spend-group',
+        open: index === 0 || group.provider === 'deepseek-official',
+      },
+      h('summary', { className: 'dsh-api-spend-summary' },
+        group.provider,
+        h('span', { className: 'dsh-api-spend-label' }, ` · ${group.rows.length}`),
+      ),
+      ...group.rows.map(row => h('div', { className: 'dsh-api-spend-field', key: row.key },
+        h('span', { className: 'dsh-api-spend-modelname' }, row.model),
+        h(PriceInput, { value: table[row.key].hit, onChange: value => setPrice(row.key, 'hit', value) }),
+        h(PriceInput, { value: table[row.key].miss, onChange: value => setPrice(row.key, 'miss', value) }),
+        h(PriceInput, { value: table[row.key].out, onChange: value => setPrice(row.key, 'out', value) }),
+      )),
+      ))
+      const unpricedNodes = globalOnly === true
+        ? []
+        : (Array.isArray(unpriced) ? unpriced : [])
+          .filter(key => table[key] === undefined)
+          .map(key => h('button', {
+            key,
+            type: 'button',
+            className: 'dsh-api-spend-button',
+            style: { justifySelf: 'start', width: 'auto' },
+            onClick: () => addPrice(key),
+          }, `+ ${key}`))
+
       return h('div', { className: 'dsh-api-spend-table' },
         h('div', { className: 'dsh-api-spend-actions' },
           h('div', { className: 'dsh-api-spend-toggle', role: 'group', 'aria-label': labels.currency },
@@ -787,32 +827,9 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
-        h(PriceHead, { labels }),
-        ...groups.map((group, index) => h('details', {
-          key: group.provider,
-          className: 'dsh-api-spend-group',
-          open: index === 0 || group.provider === 'deepseek-official',
-        },
-        h('summary', { className: 'dsh-api-spend-summary' },
-          group.provider,
-          h('span', { className: 'dsh-api-spend-label' }, ` · ${group.rows.length}`),
-        ),
-        ...group.rows.map(row => h('div', { className: 'dsh-api-spend-field', key: row.key },
-          h('span', { className: 'dsh-api-spend-modelname' }, row.model),
-          h(PriceInput, { value: table[row.key].hit, onChange: value => setPrice(row.key, 'hit', value) }),
-          h(PriceInput, { value: table[row.key].miss, onChange: value => setPrice(row.key, 'miss', value) }),
-          h(PriceInput, { value: table[row.key].out, onChange: value => setPrice(row.key, 'out', value) }),
-        )),
-        )),
-        ...(Array.isArray(unpriced) ? unpriced : [])
-          .filter(key => table[key] === undefined)
-          .map(key => h('button', {
-            key,
-            type: 'button',
-            className: 'dsh-api-spend-button',
-            style: { justifySelf: 'start', width: 'auto' },
-            onClick: () => addPrice(key),
-          }, `+ ${key}`)),
+        headNode,
+        ...groupNodes,
+        ...unpricedNodes,
         allowAdd === true
           ? h('div', { className: 'dsh-api-spend-actions' },
             h('input', {
@@ -858,6 +875,69 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Per-provider price editor shown inside a Models-page provider card. */
+    function ProviderPrices(props) {
+      const current = useSettings()
+      const t = translator(props.t)
+      const entry = props.provider
+      const id = entry !== null && typeof entry === 'object' && typeof entry.provider === 'string'
+        ? entry.provider
+        : ''
+      const [draft, setDraft] = useState('')
+      if (id === '') return null
+      const table = current.tables[current.currency]
+      const prefix = `${id}/`
+      const rows = Object.keys(table)
+        .filter(key => key.startsWith(prefix))
+        .map(key => ({ key, model: key.slice(prefix.length) }))
+      const add = () => {
+        const model = draft.trim()
+        if (model === '') return
+        updateSettings(next => {
+          const tables = { ...next.tables, [next.currency]: { ...next.tables[next.currency] } }
+          const key = `${id}/${model}`
+          if (tables[next.currency][key] === undefined) tables[next.currency][key] = { hit: 0, miss: 0, out: 0 }
+          return { ...next, tables }
+        })
+        setDraft('')
+      }
+      const setPrice = (key, field, value) => updateSettings(next => {
+        const tables = { ...next.tables, [next.currency]: { ...next.tables[next.currency] } }
+        tables[next.currency][key] = { ...tables[next.currency][key], [field]: value }
+        return { ...next, tables }
+      })
+      return h('div', { className: 'dsh-api-spend-card' },
+        h('div', { className: 'dsh-api-spend-cardhead' },
+          h('span', { className: 'dsh-api-spend-title' }, t('cardPricesTitle')),
+          h('span', { className: 'dsh-api-spend-label' }, current.currency === 'CNY' ? '¥ / 1M' : '$ / 1M'),
+        ),
+        rows.length === 0
+          ? h('p', { className: 'dsh-api-spend-label' }, t('cardNoPrices'))
+          : h(React.Fragment, null,
+            h(PriceHead, { labels: {
+              cacheHit: t('cacheHit'), cacheMiss: t('cacheMiss'), output: t('output'),
+            } }),
+            ...rows.map(row => h('div', { className: 'dsh-api-spend-field', key: row.key },
+              h('span', { className: 'dsh-api-spend-modelname' }, row.model),
+              h(PriceInput, { value: table[row.key].hit, onChange: value => setPrice(row.key, 'hit', value) }),
+              h(PriceInput, { value: table[row.key].miss, onChange: value => setPrice(row.key, 'miss', value) }),
+              h(PriceInput, { value: table[row.key].out, onChange: value => setPrice(row.key, 'out', value) }),
+            )),
+          ),
+        h('div', { className: 'dsh-api-spend-actions' },
+          h('input', {
+            className: 'dsh-api-spend-text',
+            placeholder: t('addModel'),
+            'aria-label': t('addModel'),
+            value: draft,
+            onChange: event => setDraft(event.target.value),
+            onKeyDown: event => { if (event.key === 'Enter') add() },
+          }),
+          h('button', { type: 'button', className: 'dsh-api-spend-button', onClick: add }, t('add')),
+        ),
+      )
+    }
+
     /** Shared label bundle for the price editor. */
     function priceLabels(t) {
       return {
@@ -880,7 +960,7 @@ window.__ModuleLoader__.load({
       return h('section', { className: 'dsh-api-spend-models' },
         h('h3', { className: 'dsh-api-spend-title' }, t('pricesTitle')),
         h('p', { className: 'dsh-api-spend-sub' }, t('pricesNote')),
-        h(PriceSettings, { allowAdd: true, labels: priceLabels(t) }),
+        h(PriceSettings, { globalOnly: true, labels: priceLabels(t) }),
         h('p', { className: 'dsh-api-spend-version' }, `dsh-api-spend v${VERSION}`),
       )
     }
@@ -1142,6 +1222,24 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Running and final estimate for one question, shown at the turn tail. */
+    function TurnTailSpend(props) {
+      const current = useSettings()
+      const t = translator(props.t)
+      if (typeof props.useProjection !== 'function') return null
+      const view = props.useProjection('apiSpend')
+      if (view === undefined || view === null) return null
+      const plan = priceView(view, current)
+      const target = Number(props.turn)
+      const row = plan.turns.find(candidate => candidate.turn === target)
+      if (row === undefined || !(row.cost > 0)) return null
+      return h('span', { className: 'dsh-api-spend-turncost', title: t('turnCostHint') },
+        t('thisRound'), ' ',
+        money(row.cost, current.currency),
+        row.ms > 0 ? ` · ${durationText(row.ms)}` : '',
+      )
+    }
+
     /** Per-message estimate inside the message action strip. */
     function MessageCost(props) {
       const current = useSettings()
@@ -1201,6 +1299,21 @@ window.__ModuleLoader__.load({
           order: 40,
           locale: NS,
         }, MessageCost)), 'api-spend: message cost')
+
+        ctx.effect(() => ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
+          name: 'conversation.chat.turnTail',
+          id: 'api-spend',
+          order: 20,
+          locale: NS,
+        }, TurnTailSpend)), 'api-spend: turn cost')
+
+        for (const namespace of ['llm-deepseek', 'llm-deepseek-account', 'llm-pi-ai']) {
+          ctx.effect(() => ctx.slots.inject('settings.models.provider-card', () => ctx.slots.register({
+            name: 'settings.models.provider-card',
+            key: namespace,
+            locale: NS,
+          }, ProviderPrices)), `api-spend: provider card prices (${namespace})`)
+        }
 
         ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
           name: 'conversation.view',

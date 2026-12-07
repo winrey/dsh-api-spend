@@ -20,6 +20,8 @@ provider-reported token usage of the durable session log.
   the right sidebar.
 - **Per-message estimate** — every assistant reply carries `≈¥0.0050` in its
   action strip.
+- **Per-question estimate** — the turn tail shows *This round ¥0.12 · 2m14s*, growing
+  live while the answer is written and final once the turn ends.
 - **Right-sidebar panel** — the same total, curve, breakdown, and prices in the
   sidebar (`+` guide → *API spend*).
 - **Spend view** — a *Spend* tab beside Chat and Trajectory, one row per model
@@ -29,16 +31,32 @@ provider-reported token usage of the durable session log.
 
 ## Install
 
-The plugin is a local DSH bundle:
+### From the plugin index (recommended)
 
-1. Open **Plugins** in the web client and choose **Add plugin**, then pick this
-   directory; or install it through the `plugin_manager` tool with
-   `install_bundle` and this absolute path as the target.
-2. Reload the page. The pill appears under the composer in the next session you
-   open (and in existing ones).
+The repository publishes its own plugin-market index:
 
-The bundle adds one Host row (`api-spend`) and one client module. No
-dependencies, no build step: `index.js` and `client.js` are the shipped sources.
+```
+https://cdn.jsdelivr.net/gh/winrey/dsh-api-spend@main/index.json
+```
+
+1. Open **Plugins → Discover** (enable **Custom plugin indexes** under
+   Experimental plugins if the tab is missing).
+2. **Add index source**, paste that URL.
+3. Install **API spend**, then reload the page.
+
+The raw GitHub URL
+(`https://raw.githubusercontent.com/winrey/dsh-api-spend/main/index.json`)
+works too; the jsDelivr one is CDN-cached and serves `application/json`.
+
+### From this checkout
+
+**Plugins → Add plugin** and pick this directory, or install it through the
+`plugin_manager` tool with `install_bundle` and this absolute path as the target.
+
+### From npm
+
+The package is prepared for the public registry (`npm publish`); once a release
+exists, any index can list `dsh-api-spend@<version>` and install it by spec.
 
 ## Prices and currency
 
@@ -133,12 +151,14 @@ DeepSeek Harness 网页客户端的 API 花销插件：按服务端上报的 tok
 - **明细弹窗**：点击胶囊，查看按模型的缓存命中 / 未命中 / 输出明细，并编辑价目；
   弹窗里可以把面板放到右侧边栏。
 - **每条回复的估算**：助手消息操作栏里显示 `≈¥0.0050`。
+- **每个问题的估算**：每轮结尾显示 `本轮 ¥0.12 · 2m14s`，回答过程中实时增长，
+  结束后定格为该轮最终花费。
 - **花费视图**：Chat / Trajectory 旁边的「花费」页签，每次模型调用一行——时间、轮·步、
   供应商/模型、token、金额。
 - **悬停卡片列出每一轮**：每轮的问题（悬停看全文）、请求数、该轮花费。
 - **右侧面板**：右侧边栏的 `+` →「API 花销」，显示同样的总额、曲线、明细和价目。
 
-安装：Plugins → Add plugin 选择本目录，然后刷新页面。
+安装：Plugins → Discover，添加索引源 `https://cdn.jsdelivr.net/gh/winrey/dsh-api-spend@main/index.json`，安装后刷新；也可以 Plugins → Add plugin 直接选本目录。
 
 价目按「供应商/模型」分开配置，在**设置 → 模型**里改（弹窗里也有一份精简版）。
 默认值：DeepSeek 官方（人民币、美元两套官方价）、Anthropic 与 OpenAI（官方美元

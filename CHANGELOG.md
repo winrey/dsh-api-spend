@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-07
+
+### Added
+
+- **Per-question estimate in the transcript**: the turn tail shows `本轮 ¥0.12 ·
+  2m14s` — live while the answer is still being written (it grows with every
+  model call) and final once the turn ends.
+
+### Changed
+
+- Prices are edited **inside each provider card** on Settings → Models, next to
+  that provider's models, instead of one shared table below. The Models page
+  block now only carries the currency, the off-peak factor, and the reset.
+
 ## [1.6.0] - 2026-12-07
 
 ### Added

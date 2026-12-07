@@ -1,7 +1,6 @@
 {
   "name": "dsh-api-spend",
-  "version": "1.6.0",
-  "private": true,
+  "version": "1.8.0",
   "type": "module",
   "description": "Per-session DeepSeek API spend for the DSH web client: composer pill, per-step curve, editable prices in CNY or USD, and a right-sidebar panel.",
   "keywords": [
@@ -14,9 +13,16 @@
   ],
   "license": "MIT",
   "author": "Winrey Ma",
+  "homepage": "https://github.com/winrey/dsh-api-spend#readme",
   "repository": {
     "type": "git",
     "url": "https://github.com/winrey/dsh-api-spend"
+  },
+  "bugs": {
+    "url": "https://github.com/winrey/dsh-api-spend/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "exports": {
     ".": "./index.js",
