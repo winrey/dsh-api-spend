@@ -21,7 +21,8 @@ provider-reported token usage of the durable session log.
 - **Per-message estimate** — every assistant reply carries `≈¥0.0050` in its
   action strip.
 - **Per-question estimate** — the turn tail shows *This round ¥0.12 · 2m14s*, growing
-  live while the answer is written and final once the turn ends.
+  live while the answer is written and final once the turn ends; while the round
+  runs, a **本轮 ¥0.12** pill also sits in the composer statistics row.
 - **Right-sidebar panel** — the same total, curve, breakdown, and prices in the
   sidebar (`+` guide → *API spend*).
 - **Spend view** — a *Spend* tab beside Chat and Trajectory, one row per model
@@ -152,7 +153,7 @@ DeepSeek Harness 网页客户端的 API 花销插件：按服务端上报的 tok
   弹窗里可以把面板放到右侧边栏。
 - **每条回复的估算**：助手消息操作栏里显示 `≈¥0.0050`。
 - **每个问题的估算**：每轮结尾显示 `本轮 ¥0.12 · 2m14s`，回答过程中实时增长，
-  结束后定格为该轮最终花费。
+  结束后定格为该轮最终花费；运行期间输入框统计行也会显示 `本轮 ¥0.12`。
 - **花费视图**：Chat / Trajectory 旁边的「花费」页签，每次模型调用一行——时间、轮·步、
   供应商/模型、token、金额。
 - **悬停卡片列出每一轮**：每轮的问题（悬停看全文）、请求数、该轮花费。

@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.8.0'
+    const VERSION = '1.9.0'
     const STORAGE_KEY = 'dsh.api-spend.settings.v2'
     const LEGACY_KEY = 'dsh.api-spend.settings.v1'
 
@@ -199,6 +199,7 @@ window.__ModuleLoader__.load({
 .dsh-api-spend-group .dsh-api-spend-field{padding:2px 0}
 .dsh-api-spend-text{box-sizing:border-box;min-width:0;flex:1;height:24px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:12px}
 .dsh-api-spend-text:focus{outline:none;border-color:var(--dsw-alias-border-selected,#4d6bfe)}
+.dsh-api-spend-turnpill{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:var(--dsw-radius-sm,6px);color:var(--dsw-alias-label-tertiary,#6b7280);font:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dsh-api-spend-turncost{display:inline-flex;align-items:center;gap:6px;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(24px + var(--dsh-content-font-delta,0px));font-variant-numeric:tabular-nums;white-space:nowrap}
 .dsh-api-spend-card{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding-top:10px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb)}
 .dsh-api-spend-cardhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:2px}
@@ -1222,6 +1223,24 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Live estimate of the round that is currently running, beside the session pill. */
+    function TurnPill(props) {
+      const current = useSettings()
+      const t = translator(props.t)
+      const running = typeof props.useSession === 'function'
+        ? props.useSession(snapshot => snapshot.running)
+        : undefined
+      if (running !== true || typeof props.useProjection !== 'function') return null
+      const view = props.useProjection('apiSpend')
+      if (view === undefined || view === null) return null
+      const plan = priceView(view, current)
+      const row = plan.turns[plan.turns.length - 1]
+      if (row === undefined || !(row.cost > 0)) return null
+      return h('span', { className: 'dsh-api-spend-turnpill', title: t('turnCostHint') },
+        t('thisRound'), ' ', money(row.cost, current.currency),
+      )
+    }
+
     /** Running and final estimate for one question, shown at the turn tail. */
     function TurnTailSpend(props) {
       const current = useSettings()
@@ -1299,6 +1318,13 @@ window.__ModuleLoader__.load({
           order: 40,
           locale: NS,
         }, MessageCost)), 'api-spend: message cost')
+
+        ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+          name: 'conversation.composer.dock',
+          id: 'api-spend-turn',
+          order: 3,
+          locale: NS,
+        }, TurnPill)), 'api-spend: running round pill')
 
         ctx.effect(() => ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
           name: 'conversation.chat.turnTail',

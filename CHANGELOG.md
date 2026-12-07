@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-07
+
+### Added
+
+- A live **本轮 ¥0.12** pill in the composer statistics row while a round is
+  running; it disappears when the round settles, leaving the final figure at the
+  turn tail. The host's *深度求索中* status line is a fixed component with no
+  extension seat, so the live figure sits beside it rather than inside it.
+
 ## [1.8.0] - 2026-12-07
 
 ### Added
