@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-07
+
+### Fixed
+
+- The composer pill inherited the dock's default type size, so its amount read
+  larger than the neighbouring token and context read-outs. It now uses the same
+  secondary-minus-one size and line height as those pills.
+- The per-message estimate uses the message action strip's size and line height.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added

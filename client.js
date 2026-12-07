@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.1.0'
+    const VERSION = '1.1.1'
     const STORAGE_KEY = 'dsh.api-spend.settings.v1'
 
     // DeepSeek list prices per 1M tokens, peak rates, USD and CNY.
@@ -88,7 +88,7 @@ window.__ModuleLoader__.load({
     }
 
     const CSS = `
-.dsh-api-spend-anchor{display:inline-flex;align-items:center;min-width:0}
+.dsh-api-spend-anchor{display:inline-flex;align-items:center;min-width:0;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px))}
 .dsh-api-spend-pill{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;max-width:100%;padding:1px 8px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,#6b7280);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;cursor:pointer}
 @media (hover:hover){.dsh-api-spend-pill:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#4b5563)}}
 .dsh-api-spend-pill svg{width:14px;height:14px;flex:none;opacity:.85}
@@ -126,7 +126,7 @@ window.__ModuleLoader__.load({
 .dsh-api-spend-version{margin:6px 0 0;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:10px;line-height:14px}
 .dsh-api-spend-dialog{margin:auto;width:min(520px,calc(100vw - 24px));max-height:min(84vh,760px);overflow:auto;box-sizing:border-box;padding:16px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2,#fff));color:var(--dsw-alias-label-secondary,#4b5563);box-shadow:var(--dsw-elevation-prominent,0 8px 32px rgba(0,0,0,.18));font:inherit;font-size:12px;line-height:18px}
 .dsh-api-spend-dialog::backdrop{background:rgba(0,0,0,.28)}
-.dsh-api-spend-cost{display:inline-flex;align-items:center;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 2px);white-space:nowrap}
+.dsh-api-spend-cost{display:inline-flex;align-items:center;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(24px + var(--dsh-content-font-delta,0px));white-space:nowrap}
 .dsh-api-spend-panel{display:flex;flex-direction:column;gap:12px;padding:12px;height:100%;box-sizing:border-box;overflow:auto;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4b5563)}
 `
 
