@@ -1,0 +1,34 @@
+{
+  "format": 1,
+  "title": { "en": "Winrey's DSH plugins", "zh": "Winrey 的 DSH 插件" },
+  "description": {
+    "en": "Plugins published from github.com/winrey.",
+    "zh": "来自 github.com/winrey 的 DSH 插件。"
+  },
+  "plugins": [
+    {
+      "name": "dsh-api-spend",
+      "title": { "en": "API spend", "zh": "API 花销" },
+      "description": {
+        "en": "Per-session DeepSeek API spend: composer pill, hover cost curve by round, per-request ledger, CNY/USD editable prices, right-sidebar panel.",
+        "zh": "当前会话的 API 花销：输入框胶囊、按轮悬停的费用曲线、按请求的花费明细、可编辑的人民币/美元价目、右侧边栏面板。"
+      },
+      "icon": "icon.svg",
+      "author": "Winrey Ma",
+      "homepage": "https://github.com/winrey/dsh-api-spend#readme",
+      "repository": { "url": "https://github.com/winrey/dsh-api-spend" },
+      "versions": [
+        {
+          "version": "1.6.0",
+          "publishTimestamp": 1796644201,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/winrey/dsh-api-spend",
+            "commit": "d3e773845a6c18fdfd0f99dfb5c57ac7c7d44b3b"
+          },
+          "engines": { "dsh": ">=0.2.2-rc.5" }
+        }
+      ]
+    }
+  ]
+}
