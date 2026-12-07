@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.4.0'
+    const VERSION = '1.4.1'
     const STORAGE_KEY = 'dsh.api-spend.settings.v2'
     const LEGACY_KEY = 'dsh.api-spend.settings.v1'
 
@@ -353,8 +353,21 @@ window.__ModuleLoader__.load({
       return `${provider}/${step.model}`
     }
 
+    /** Price for a step: the exact provider/model entry, else a legacy model-only match. */
+    function resolvePrice(step, table) {
+      const direct = table[priceKeyOf(step)]
+      if (direct !== undefined) return direct
+      if (step.provider === undefined || step.provider === 'unknown' || step.provider === null) {
+        const suffix = `/${step.model}`
+        for (const [key, price] of Object.entries(table)) {
+          if (key.endsWith(suffix)) return price
+        }
+      }
+      return undefined
+    }
+
     function stepCost(step, table, offPeakFactor) {
-      const price = table[priceKeyOf(step)]
+      const price = resolvePrice(step, table)
       if (price === undefined) return null
       const factor = step.tier === 'peak' ? 1 : offPeakFactor
       return ((step.hit ?? 0) / 1e6) * price.hit * factor
@@ -378,7 +391,7 @@ window.__ModuleLoader__.load({
           key,
           provider: step.provider ?? 'unknown',
           model: step.model,
-          priced: table[key] !== undefined,
+          priced: resolvePrice(step, table) !== undefined,
           cost: 0,
           hit: { tokens: 0, cost: 0 },
           miss: { tokens: 0, cost: 0 },
@@ -387,7 +400,7 @@ window.__ModuleLoader__.load({
         const hit = step.hit ?? 0
         const miss = (step.miss ?? 0) + (step.write ?? 0)
         const out = step.out ?? 0
-        const price = table[key]
+        const price = resolvePrice(step, table)
         const factor = step.tier === 'peak' ? 1 : current.offPeakFactor
         row.hit.tokens += hit
         row.miss.tokens += miss

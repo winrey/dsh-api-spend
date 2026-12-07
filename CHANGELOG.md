@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-12-07
+
+### Fixed
+
+- Steps recorded before the provider field existed (or by a Host build without
+  it) fall back to a model-name match in the price table, so a session is not
+  suddenly priced at zero.
+
 ## [1.4.0] - 2026-12-07
 
 ### Added
