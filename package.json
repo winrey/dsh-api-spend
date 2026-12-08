@@ -1,6 +1,6 @@
 {
   "name": "dsh-api-spend",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "type": "module",
   "description": "Per-session DeepSeek API spend for the DSH web client: composer pill, per-step curve, editable prices in CNY or USD, and a right-sidebar panel.",
   "keywords": [

@@ -91,7 +91,7 @@ The table starts from published list prices per 1M tokens, peak rates:
 
 | Provider | Models | Currency | Source |
 |---|---|---|---|
-| `deepseek-official` | `deepseek-flash`, `deepseek-v4-pro` | CNY and USD | DeepSeek's official price page |
+| `deepseek-official`, `deepseek-account` | `deepseek-flash`, `deepseek-v4-pro` | CNY and USD | DeepSeek's official price page |
 | `anthropic` | `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5`, `claude-fable-5-2` | USD | Anthropic's pricing docs |
 | `openai` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-6-luna`, `gpt-5.4`, `gpt-5.2`, `gpt-5` | USD | OpenAI's API pricing docs |
 

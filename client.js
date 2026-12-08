@@ -16,7 +16,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.10.0'
+    const VERSION = '1.10.1'
     const STORAGE_KEY = 'dsh.api-spend.settings.v2'
     const LEGACY_KEY = 'dsh.api-spend.settings.v1'
 
@@ -26,13 +26,20 @@ window.__ModuleLoader__.load({
     const CNY_PER_USD = 7.2
     const r4 = value => Math.round(value * 10000) / 10000
 
+    // DeepSeek exposes two provider ids: `deepseek-official` for API-key routes
+    // and `deepseek-account` for a signed-in DeepSeek account. Both bill at the
+    // same list prices.
     const DEEPSEEK_USD = {
       'deepseek-official/deepseek-flash': { hit: 0.006, miss: 0.3, out: 1.2 },
       'deepseek-official/deepseek-v4-pro': { hit: 0.044, miss: 1.32, out: 3.96 },
+      'deepseek-account/deepseek-flash': { hit: 0.006, miss: 0.3, out: 1.2 },
+      'deepseek-account/deepseek-v4-pro': { hit: 0.044, miss: 1.32, out: 3.96 },
     }
     const DEEPSEEK_CNY = {
       'deepseek-official/deepseek-flash': { hit: 0.04, miss: 2, out: 8 },
       'deepseek-official/deepseek-v4-pro': { hit: 0.3, miss: 9, out: 27 },
+      'deepseek-account/deepseek-flash': { hit: 0.04, miss: 2, out: 8 },
+      'deepseek-account/deepseek-v4-pro': { hit: 0.3, miss: 9, out: 27 },
     }
     // Anthropic and OpenAI standard (short-context) list prices, USD.
     const REFERENCE_USD = {
@@ -1028,7 +1035,7 @@ window.__ModuleLoader__.load({
         h('button', {
           type: 'button',
           className: 'dsh-api-spend-pill',
-          title: `${t('pillHint')} · ${exactMoney(plan.total, current.currency)}`,
+          title: `${t('pillHint')} · ${exactMoney(plan.total, current.currency)}${plan.unpriced.length > 0 ? ` · ${t('unpriced')}: ${plan.unpriced.join(', ')}` : ''}`,
           'aria-label': t('pill'),
           'aria-haspopup': 'dialog',
           onClick: openDetails,

@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.1] - 2026-12-08
+
+### Fixed
+
+- Price defaults now cover the signed-in account provider (`deepseek-account`)
+  as well as the API-key provider (`deepseek-official`). Sessions started from a
+  DeepSeek account login were priced at zero, which hid every per-round figure
+  because those parts render only when a price matches.
+- The composer pill's tooltip names any unpriced models instead of only showing
+  a zero total.
+
 ## [1.10.0] - 2026-12-08
 
 ### Added
