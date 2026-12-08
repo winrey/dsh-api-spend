@@ -16,7 +16,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.10.1'
+    const VERSION = '1.11.0'
     const STORAGE_KEY = 'dsh.api-spend.settings.v2'
     const LEGACY_KEY = 'dsh.api-spend.settings.v1'
 
@@ -1299,6 +1299,23 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Per-question estimate on the user message's own action row (newer hosts only). */
+    function UserCost(props) {
+      const current = useSettings()
+      const t = translator(props.t)
+      if (typeof props.useProjection !== 'function') return null
+      const view = props.useProjection('apiSpend')
+      const map = view !== null && typeof view === 'object' ? view.userMessages : undefined
+      const turn = map !== null && typeof map === 'object' ? map[props.messageId] : undefined
+      if (turn === undefined) return null
+      const plan = priceView(view, current)
+      const row = plan.turns.find(candidate => candidate.turn === turn)
+      if (row === undefined || !(row.cost > 0)) return null
+      return h('span', { className: 'dsh-api-spend-cost', title: t('turnCostHint') },
+        t('thisRound'), ' ', money(row.cost, current.currency),
+      )
+    }
+
     /** Running and final estimate for one question, shown at the turn tail. */
     function TurnTailSpend(props) {
       const current = useSettings()
@@ -1398,6 +1415,19 @@ window.__ModuleLoader__.load({
           order: 3,
           locale: NS,
         }, TurnPill)), 'api-spend: running round pill')
+
+        // Hosts before 0.2.2-rc.6 have no user-actions seat; keep this optional so
+        // the rest of the plugin still loads there.
+        try {
+          ctx.effect(() => ctx.slots.inject('conversation.chat.user-actions', () => ctx.slots.register({
+            name: 'conversation.chat.user-actions',
+            id: 'api-spend',
+            order: 30,
+            locale: NS,
+          }, UserCost)), 'api-spend: user message cost')
+        } catch (error) {
+          console.warn('[api-spend] conversation.chat.user-actions is unavailable in this host', error)
+        }
 
         ctx.effect(() => ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
           name: 'conversation.chat.turnTail',

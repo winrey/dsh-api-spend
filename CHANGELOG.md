@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-08
+
+### Added
+
+- **Per-question cost on the question itself**: on hosts that expose the
+  `conversation.chat.user-actions` seat, the user message's action row shows
+  `本轮 ¥0.12` (growing live, final after the turn ends). The Host projection
+  records which turn each user message started (state version 6).
+- The registration is optional: hosts without that seat keep every other
+  surface and log nothing.
+
 ## [1.10.1] - 2026-12-08
 
 ### Fixed

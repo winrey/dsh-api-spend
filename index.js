@@ -105,7 +105,7 @@ function promptTextOf(event) {
 
 /** The projection's initial state. */
 function init() {
-  return { route: null, steps: [], last: null, open: null, turn: null, prompts: {} }
+  return { route: null, steps: [], last: null, open: null, turn: null, prompts: {}, userMessages: {} }
 }
 
 /** Normalize one persisted step, dropping anything malformed. */
@@ -170,6 +170,12 @@ function parseState(raw) {
       prompts[key] = { text: value.text, count: tokens(value.count) || 1 }
     }
   }
+  const userMessages = {}
+  if (raw.userMessages !== null && typeof raw.userMessages === 'object') {
+    for (const [key, value] of Object.entries(raw.userMessages)) {
+      if (key !== '' && Number.isInteger(value) && value >= 0) userMessages[key] = value
+    }
+  }
   return {
     route,
     steps,
@@ -177,6 +183,7 @@ function parseState(raw) {
     open,
     turn: raw.turn === null || raw.turn === undefined ? null : tokens(raw.turn),
     prompts,
+    userMessages,
   }
 }
 
@@ -197,7 +204,12 @@ const views = new WeakMap()
 function viewOf(state) {
   const cached = views.get(state)
   if (cached !== undefined) return cached
-  const view = { requests: state.steps.length, steps: state.steps, prompts: state.prompts }
+  const view = {
+    requests: state.steps.length,
+    steps: state.steps,
+    prompts: state.prompts,
+    userMessages: state.userMessages,
+  }
   views.set(state, view)
   return view
 }
@@ -205,7 +217,7 @@ function viewOf(state) {
 /** The session projection unit. */
 const definition = {
   key: 'apiSpend',
-  stateVersion: 5,
+  stateVersion: 6,
   stateSchema,
   init,
   apply(state, event) {
@@ -224,7 +236,11 @@ const definition = {
       const next = previous === undefined
         ? { text, count: 1 }
         : { text: previous.text, count: previous.count + 1 }
-      return { ...state, prompts: { ...state.prompts, [turn]: next } }
+      const id = typeof data.id === 'string' && data.id !== '' ? data.id : undefined
+      const userMessages = id === undefined || state.userMessages[id] === turn
+        ? state.userMessages
+        : { ...state.userMessages, [id]: turn }
+      return { ...state, prompts: { ...state.prompts, [turn]: next }, userMessages }
     }
     if (event.type === 'step/start') {
       const step = stepOf(event)
