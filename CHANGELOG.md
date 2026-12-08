@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-08
+
+### Added
+
+- **Session spend chip in the conversation header**: visible from every view,
+  including Trajectory; clicking it opens the API spend panel in the right
+  sidebar.
+- **Live round line above the composer**: while a round runs, `本轮 ¥0.12`
+  appears next to the running status; it disappears when the round settles.
+
 ## [1.9.0] - 2026-12-07
 
 ### Added

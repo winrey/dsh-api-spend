@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * API spend — a session projection that publishes the provider-reported token
  * usage of the whole durable session log, one entry per model call.

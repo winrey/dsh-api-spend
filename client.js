@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * API spend — client half.
  *
@@ -15,7 +16,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React
 
     const NS = 'dsh-api-spend'
-    const VERSION = '1.9.0'
+    const VERSION = '1.10.0'
     const STORAGE_KEY = 'dsh.api-spend.settings.v2'
     const LEGACY_KEY = 'dsh.api-spend.settings.v1'
 
@@ -199,6 +200,11 @@ window.__ModuleLoader__.load({
 .dsh-api-spend-group .dsh-api-spend-field{padding:2px 0}
 .dsh-api-spend-text{box-sizing:border-box;min-width:0;flex:1;height:24px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:12px}
 .dsh-api-spend-text:focus{outline:none;border-color:var(--dsw-alias-border-selected,#4d6bfe)}
+.dsh-api-spend-runningline{display:flex;align-items:baseline;gap:8px;padding:2px 6px;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:18px;font-variant-numeric:tabular-nums}
+.dsh-api-spend-runningline .dsh-api-spend-amount{color:var(--dsw-alias-label-secondary,#4b5563)}
+.dsh-api-spend-header{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,#6b7280);font:inherit;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+.dsh-api-spend-header:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#4b5563)}
+.dsh-api-spend-header svg{width:14px;height:14px;flex:none;opacity:.85}
 .dsh-api-spend-turnpill{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:var(--dsw-radius-sm,6px);color:var(--dsw-alias-label-tertiary,#6b7280);font:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dsh-api-spend-turncost{display:inline-flex;align-items:center;gap:6px;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(24px + var(--dsh-content-font-delta,0px));font-variant-numeric:tabular-nums;white-space:nowrap}
 .dsh-api-spend-card{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding-top:10px;border-top:.5px solid var(--dsw-alias-border-l2,#e5e7eb)}
@@ -1223,6 +1229,51 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Session spend chip in the conversation header, visible from every view including Trajectory. */
+    function HeaderSpend(props) {
+      const current = useSettings()
+      const t = translator(props.t)
+      if (typeof props.useProjection !== 'function') return null
+      const view = props.useProjection('apiSpend')
+      if (view === undefined || view === null) return null
+      const plan = priceView(view, current)
+      if (!(plan.total > 0)) return null
+      return h('button', {
+        type: 'button',
+        className: 'dsh-api-spend-header',
+        title: `${t('pill')} · ${exactMoney(plan.total, current.currency)}`,
+        'aria-label': t('pill'),
+        onClick: () => {
+          if (typeof props.openSpend === 'function') props.openSpend()
+        },
+      },
+      h(CoinIcon),
+      h('span', null, money(plan.total, current.currency)),
+      )
+    }
+
+    /** Live round estimate on its own line above the composer, next to the running status. */
+    function RunningLine(props) {
+      const current = useSettings()
+      const t = translator(props.t)
+      const running = typeof props.useSession === 'function'
+        ? props.useSession(snapshot => snapshot.running)
+        : undefined
+      if (running !== true || typeof props.useProjection !== 'function') return null
+      const view = props.useProjection('apiSpend')
+      if (view === undefined || view === null) return null
+      const plan = priceView(view, current)
+      const row = plan.turns[plan.turns.length - 1]
+      if (row === undefined || !(row.cost > 0)) return null
+      return h('div', { className: 'dsh-api-spend-runningline' },
+        h('span', null, t('thisRound')),
+        h('span', { className: 'dsh-api-spend-amount' }, money(row.cost, current.currency)),
+        row.prompts > 1
+          ? h('span', { className: 'dsh-api-spend-label' }, `${row.prompts} ${t('requests')}`)
+          : null,
+      )
+    }
+
     /** Live estimate of the round that is currently running, beside the session pill. */
     function TurnPill(props) {
       const current = useSettings()
@@ -1318,6 +1369,21 @@ window.__ModuleLoader__.load({
           order: 40,
           locale: NS,
         }, MessageCost)), 'api-spend: message cost')
+
+        ctx.effect(() => ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+          name: 'conversation.input.dock',
+          id: 'api-spend-running',
+          order: 20,
+          locale: NS,
+        }, RunningLine)), 'api-spend: running line')
+
+        ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+          name: 'conversation.session.header.utilities',
+          id: 'api-spend',
+          order: 20,
+          locale: NS,
+          inject: () => ({ openSpend: () => ctx.sidebarRight.openTab('api-spend') }),
+        }, HeaderSpend)), 'api-spend: header chip')
 
         ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock',

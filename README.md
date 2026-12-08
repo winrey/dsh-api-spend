@@ -1,5 +1,8 @@
 # dsh-api-spend
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.5-4d6bfe)](https://github.com/winrey/dsh-api-spend)
+
 DeepSeek API spend for the [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/en/guide/quickstart) web client. See what the current
 session has cost so far — per model, per step, and per message — priced from the
 provider-reported token usage of the durable session log.
@@ -25,6 +28,10 @@ provider-reported token usage of the durable session log.
   runs, a **本轮 ¥0.12** pill also sits in the composer statistics row.
 - **Right-sidebar panel** — the same total, curve, breakdown, and prices in the
   sidebar (`+` guide → *API spend*).
+- **Header chip** — the session total sits in the conversation header, so it is
+  visible from Trajectory and the other views too; clicking it opens the panel.
+- **Running line** — while a round runs, `本轮 ¥0.12` appears above the composer
+  next to the running status.
 - **Spend view** — a *Spend* tab beside Chat and Trajectory, one row per model
   call: time, round·step, provider/model, tokens, and price.
 - **Hover card rounds** — the hover card lists each question-and-answer round
@@ -158,6 +165,8 @@ DeepSeek Harness 网页客户端的 API 花销插件：按服务端上报的 tok
   供应商/模型、token、金额。
 - **悬停卡片列出每一轮**：每轮的问题（悬停看全文）、请求数、该轮花费。
 - **右侧面板**：右侧边栏的 `+` →「API 花销」，显示同样的总额、曲线、明细和价目。
+- **标题栏芯片**：会话标题右侧常驻总额，在轨迹等页面也可见，点开即右侧面板。
+- **运行行**：回答进行中，输入框上方显示 `本轮 ¥0.12`。
 
 安装：Plugins → Discover，添加索引源 `https://cdn.jsdelivr.net/gh/winrey/dsh-api-spend@main/index.json`，安装后刷新；也可以 Plugins → Add plugin 直接选本目录。
 
