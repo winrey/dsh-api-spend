@@ -2,6 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.5-4d6bfe)](https://github.com/winrey/dsh-api-spend)
+[![npm](https://img.shields.io/npm/v/dsh-api-spend)](https://www.npmjs.com/package/dsh-api-spend)
 
 DeepSeek API spend for the [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/en/guide/quickstart) web client. See what the current
 session has cost so far — per model, per step, and per message — priced from the
@@ -55,6 +56,20 @@ https://cdn.jsdelivr.net/gh/winrey/dsh-api-spend@main/index.json
 The raw GitHub URL
 (`https://raw.githubusercontent.com/winrey/dsh-api-spend/main/index.json`)
 works too; the jsDelivr one is CDN-cached and serves `application/json`.
+
+### From this checkout
+
+**Plugins → Add plugin** and pick this directory, or install it through the
+`plugin_manager` tool with `install_bundle` and this absolute path as the target.
+
+### From npm
+
+Published as [`dsh-api-spend`](https://www.npmjs.com/package/dsh-api-spend).
+
+Installing the package on its own does not register it with DSH: either add this
+repository's index (it now points at the published tarball and installs through
+the normal plugin flow), or install the package spec with the plugin manager
+(`dsh-api-spend@1.10.0`), then reload the page.
 
 ### From this checkout
 
